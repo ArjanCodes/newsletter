@@ -6,8 +6,8 @@ an item that has one shows its number.
 
 Where we are (2026-12-05): nothing is built. The repo has the design, this
 roadmap and the working guidelines. Next is step 1, which starts with what
-only the maintainer can do (the AWS accounts and the request for SES
-production access) and with the questions under "Still to decide".
+only the maintainer can do (the request for SES production access) and
+with the questions under "Still to decide".
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -24,9 +24,6 @@ entry in [decisions.md](decisions.md) and leaves this list.
   and tier is it, and do other apps share it? Everything is deployed in
   the cluster's region. If it's on Google Cloud, the newsletter gets a
   small cluster of its own on AWS.
-- **Language** (before step 1's scaffold): Python is proposed, with AWS CDK
-  in Python. TypeScript only wins if SST is preferred for the
-  infrastructure.
 - **Domains** (before step 1's SES setup): the address newsletters come
   from, and the subdomains for the bounce address (`mail.`), images
   (`cdn.`), tracked links (`links.`) and the API.
@@ -37,31 +34,32 @@ entry in [decisions.md](decisions.md) and leaves this list.
 
 ## 1. Foundations
 
-Accounts, sending rights and an empty system that deploys. Partly by hand,
-by the maintainer, as marked.
+Sending rights and an empty system that deploys, in the one AWS account
+ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 - [x] **Repository, skills and roadmap.**
-- [ ] **AWS Organization** (maintainer): a management account, a production
-      and a development account for ArjanCodes, and one sign-in for all of
-      them with IAM Identity Center. Eggflame's account comes later.
-- [ ] **Guardrails for the accounts:** policies that refuse regions outside
-      the chosen one (`us-east-1` only for global services: IAM,
-      certificates for CloudFront, billing), turning off CloudTrail and
-      leaving the organization. Budgets with email alerts, and invoices as
+- [ ] **Budgets** (maintainer): budgets with email alerts, and invoices as
       PDF by email.
 - [ ] **Atlas:** the `newsletter` database, and database users for the
       Lambda roles that sign in through AWS IAM
       ([design.md](design.md#network-and-access-lowest-cost-setup)).
-- [ ] **SES in the production account:** the domain verified, DKIM, a
-      bounce address on a subdomain, a DMARC record (starting at `p=none`
-      with reports), and a configuration set that reports events. **Ask for
-      production access first** (maintainer): it can take days. Ask for a
-      sending rate of about 50 a second.
+- [ ] **SES:** the domain verified, DKIM, a bounce address on a subdomain,
+      a DMARC record (starting at `p=none` with reports), and a
+      configuration set that reports events. **Ask for production access
+      first** (maintainer): it can take days. Ask for a sending rate of
+      about 50 a second.
+- [ ] **The Lambda runtime:** Node.js 26 on arm64 if AWS has taken it out
+      of preview. Otherwise Node.js 24 with a polyfill for `Temporal`, and
+      an issue to move to 26.
 - [ ] **Scaffold:** the infrastructure app with a development and a
       production stage, the code package, tests, and CI that checks every
       PR and deploys `main` (through GitHub's OIDC, with no stored AWS
       keys). A read-only role for agents and the CLI. This PR also fills in
       the checks and commands the skills leave open.
+- [ ] **The Node.js setup,** as part of the scaffold: ES modules, the
+      `tsconfig` for Node, TypeScript run by Node itself, and pnpm, Biome,
+      knip and Vitest behind one `verify` command
+      ([design.md](design.md#the-nodejs-setup)).
 
 ## 2. List and consent
 
@@ -71,7 +69,9 @@ by the maintainer, as marked.
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links.
 - [ ] **Sending single emails** through SES (the confirmation email is the
-      first).
+      first). The development stage can send only to the mailbox simulator
+      and the test addresses: in its role's permissions if SES can limit
+      recipients there, otherwise in the code that calls SES.
 - [ ] **Kajabi import script,** with a dry run and a report of the rows it
       skipped.
 
@@ -89,13 +89,16 @@ by the maintainer, as marked.
       per link, and clicks by scanners left out.
 - [ ] **Tracked links on the `links.` domain,** over HTTPS.
 - [ ] **A trial send to 40,000** simulated recipients in the development
-      account.
+      stage.
 - [ ] **Alarms:** bounce and complaint rates, messages that failed, errors,
       and a broadcast that stays in "sending".
 
 ## 4. MCP server
 
-- [ ] **The tools** over the same code as the API, with the scopes
+- [ ] **The MCP SDK:** version 2 with its Hono adapter if it is stable,
+      otherwise version 1.
+- [ ] **The tools** over the same code as the API, their inputs from the
+      API's zod schemas, with the scopes
       enforced and a confirmation before a send
       ([design.md](design.md#api-and-mcp-surface)).
 - [ ] **Connected to Claude Code,** and one whole issue written, tested,

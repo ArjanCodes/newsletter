@@ -44,7 +44,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
             ┌─────────────────┐  one "web" Lambda: /v1/* REST, /mcp, /public/*
             │   web Lambda    │  kept warm by the minute tick (free)
             └────────┬────────┘
-                     │  service layer (shared Python package)
+                     │  service layer (shared TypeScript code)
    EventBridge       ▼
    Scheduler ──► start-broadcast Lambda ──► SQS send-queue ──► sender Lambda ──► SES v2
    (one-time,                                     ▲             (max concurrency      │
@@ -66,18 +66,27 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 | Component | Choice | Notes |
 |---|---|---|
-| Language | Python 3.13 (proposed) | FastAPI for HTTP, official `mcp` SDK for the MCP server, `pymongo` (async) |
-| IaC | AWS CDK (Python) | One app, stages for `dev` and `prod` |
-| API | API Gateway HTTP API + one Lambda | Mangum adapter. The minute tick pings the web Lambda, which keeps one instance warm at no cost. Provisioned concurrency (~€10/mo) is the upgrade if cold starts still show up. |
+| Language | TypeScript on Node.js 26 | Hono for HTTP with zod for validation, the official MCP TypeScript SDK for the MCP server, the official `mongodb` driver. See "The Node.js setup" below. |
+| IaC | AWS CDK (TypeScript) | One app, stages for `dev` and `prod` in the same AWS account. Functions bundled with esbuild, running on arm64. |
+| API | API Gateway HTTP API + one Lambda | Hono's AWS Lambda adapter. The minute tick pings the web Lambda, which keeps one instance warm at no cost. Provisioned concurrency (~€10/mo) is the upgrade if cold starts still show up. |
 | MCP | Same Lambda, route `/mcp` | Streamable HTTP in stateless JSON-response mode. Tools call the service layer directly, not the REST API. |
 | Scheduling | EventBridge Scheduler | One-time `at()` schedule per broadcast (auto-deletes after it runs). Reschedule = update, cancel = delete. A 1-minute tick handles sequences and picks up any broadcast whose schedule was missed. |
 | Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
 | Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
 | Database | Existing Atlas cluster (AWS, EU) | Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. Separate database `newsletter`. |
-| Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. |
+| Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
 | Secrets | SSM Parameter Store (SecureString, free) | Cloudflare API token, Turnstile secret, signing key for unsubscribe/confirm links. |
 | Network | No VPC | Lambdas have internet access by default, so there's no NAT gateway and no VPC endpoints to pay for. |
+
+### The Node.js setup
+
+- **ES modules** (`"type": "module"`), and a `tsconfig` for Node: `module: nodenext`, a target that matches the Lambda runtime, `strict` with `verbatimModuleSyntax`, `erasableSyntaxOnly` and `noUncheckedIndexedAccess`.
+- **Node runs the TypeScript itself** for scripts, local runs and the CDK app, and reads env files with `--env-file`. There is no `tsx` and no `dotenv`.
+- **Dates and time zones with `Temporal`:** send times, send windows and the delays between steps. No date library.
+- **The standard library before a dependency:** `structuredClone`, `fetch`, `node:crypto`.
+- **One zod schema per input.** The same schema checks the request, appears in the OpenAPI document (`@hono/zod-openapi`) and is the input of the MCP tool.
+- **Tools:** pnpm (a new release is installed only after seven days), Biome, knip and Vitest, behind one `verify` command.
 
 ### Network and access (lowest-cost setup)
 
@@ -85,6 +94,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - They sign in to Atlas with AWS IAM (MONGODB-AWS) over TLS: each Lambda signs in with its own execution role and short-lived credentials. There is no database password that can leak. If the cluster's tier doesn't support IAM auth, the fallback is a long random password in Parameter Store.
 - Atlas database users map to IAM roles with least privilege on the `newsletter` database only. The `web` role can't drop collections, and the read-only public endpoints use a role that only reads `broadcasts`.
 - **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
+- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the SES sending limits and reputation. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
 
 ## Data model (MongoDB)
@@ -132,7 +142,7 @@ Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppress
 
 **Rendering**
 Single source: Markdown + a small set of shortcodes (button, image, divider). Two renderers:
-- Email: Jinja2 layout using tables, CSS inlined (premailer), plain-text part generated, physical address footer, unsubscribe link.
+- Email: react-email layout (tables, inline styles), plain-text part from the same render, physical address footer, unsubscribe link.
 - Web: clean semantic HTML returned by `/public/issues/{slug}` for Astro, with no tracking and no personalization tags.
 
 ## API and MCP surface
@@ -160,25 +170,25 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 ```
 newsletter/
-  infra/                 CDK app (Python): network, data, api, workers, email, cdn, monitoring stacks
-  src/newsletter/
-    domain/              models (pydantic), audience resolution, rendering
+  infra/                 CDK app (TypeScript): network, data, api, workers, email, cdn, monitoring stacks
+  src/
+    domain/              models (zod), audience resolution, rendering
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
     repo/                Mongo access, indexes, migrations
-    adapters/            ses.py (EmailSender protocol), scheduler.py, cloudflare.py, turnstile.py
-    entrypoints/         web.py (FastAPI + MCP), start_broadcast.py, sender.py, tick.py, events.py
+    adapters/            ses.ts (EmailSender interface), scheduler.ts, cloudflare.ts, turnstile.ts
+    entrypoints/         web.ts (Hono + MCP), start-broadcast.ts, sender.ts, tick.ts, events.ts
     templates/           email layout, confirm/unsubscribe pages
-  tests/                 unit (no AWS), integration (local Mongo + moto)
-  scripts/               kajabi_import.py
+  tests/                 unit (no AWS), integration (mongodb-memory-server + aws-sdk-client-mock)
+  scripts/               kajabi-import.ts
   .github/workflows/     ci.yml (lint, test, cdk diff on PR), deploy.yml (OIDC, cdk deploy on main)
 ```
 
-`EmailSender` is a protocol, so SES can later be swapped for Lettermint by adding one adapter.
+`EmailSender` is an interface, so SES can later be swapped for Lettermint by adding one adapter.
 
 ## Operations
 
 - **Alarms** (SNS → email): SES bounce rate > 2%, complaint rate > 0.08%, DLQ not empty, Lambda errors, broadcast stuck in `sending` > 1 h, budget thresholds.
-- **Logs**: structured JSON (Lambda Powertools), 30-day retention, never log email bodies.
+- **Logs**: structured JSON (Powertools for AWS Lambda), 30-day retention, never log email bodies.
 - **Backups**: Atlas backups as far as the tier offers them, plus a nightly `mongodump` of the `newsletter` database to S3 if the tier has none. The consent log is append-only.
 - **GDPR**: `DELETE /subscribers/{id}` erases personal data, keeps a hashed email in suppressions so the person isn't re-imported, and logs the erasure. Document processors: AWS (SES), MongoDB, Cloudflare.
 
@@ -192,4 +202,4 @@ newsletter/
 | **Total excluding Atlas** | **~25–40** |
 | Atlas | whatever the existing cluster costs today; no upgrade needed |
 
-Everything except SES is pay-per-use, so the dev account costs close to nothing. Optional upgrades later: provisioned concurrency (~€10), private networking with PrivateLink and a NAT (~€50, plus Atlas M10 if the cluster is smaller).
+Everything except SES is pay-per-use, so the dev stage costs close to nothing. Optional upgrades later: provisioned concurrency (~€10), private networking with PrivateLink and a NAT (~€50, plus Atlas M10 if the cluster is smaller).
