@@ -1,0 +1,195 @@
+# Design
+
+How the newsletter platform works: a backend-only newsletter and email
+marketing system, controlled through a REST API and an MCP server. It
+replaces Kajabi's email features for ArjanCodes first. Everything runs on
+AWS in the EU, with the data in MongoDB Atlas on AWS in the same region.
+
+This is the design as planned on 2026-12-05; nothing is built yet. Change
+this file in the PR that changes how something works. The order of the
+work is in [roadmap.md](roadmap.md), and the choices behind it in
+[decisions.md](decisions.md).
+
+## Goals and non-goals
+
+**v1 goals**
+
+- One subscriber list (~40k) with tags, custom fields and a full consent record
+- Double opt-in forms, signed unsubscribe links and RFC 8058 one-click unsubscribe
+- Broadcasts written in Markdown, with test sends, scheduled sending and cancel/pause
+- Sequences (drip emails) with enrollment triggered by tags, forms or inbound events
+- Bounce/complaint handling and a suppression list
+- Click tracking (and opens: see "Still to decide" in the roadmap), plus per-issue and per-link stats
+- Image assets on our own CDN domain
+- Public archive of sent issues for the Astro site, plus RSS
+- An MCP server so an agent can run the newsletter end to end
+- Import from Kajabi with tags and consent dates
+
+**Non-goals for v1**
+
+- Multi-tenancy. Eggflame gets its own deployment of the same code in its own AWS account and its own database, not a tenant column.
+- A visual editor or dashboard UI. The API, the MCP server and Claude are the UI.
+- A/B testing, advanced segment builders, dedicated IPs.
+
+## Architecture
+
+```
+                 Astro site (Cloudflare)          Claude / agents
+                     │  GET /public/*                │ MCP (HTTP)
+  Signup forms ──────┤  POST /public/subscribe       │
+                     ▼                               ▼
+              API Gateway (HTTP API)   custom domain     
+                     │
+                     ▼
+            ┌─────────────────┐  one "web" Lambda: /v1/* REST, /mcp, /public/*
+            │   web Lambda    │  kept warm by the minute tick (free)
+            └────────┬────────┘
+                     │  service layer (shared Python package)
+   EventBridge       ▼
+   Scheduler ──► start-broadcast Lambda ──► SQS send-queue ──► sender Lambda ──► SES v2
+   (one-time,                                     ▲             (max concurrency      │
+    per broadcast)                                │              sized to SES rate)   │
+   EventBridge                                    │                                   │
+   Scheduler ──► tick Lambda (every minute) ──────┘                                   │
+   (rate 1 min)  · due sequence steps                                                 │
+                 · overdue broadcasts (safety net)                                    │
+                                                                                      ▼
+   SES config set events (delivery, bounce, complaint, open, click) ──► EventBridge ──► SQS ──► events Lambda
+
+   Lambdas (no VPC) ──TLS + AWS IAM auth──► MongoDB Atlas (AWS, same region)
+
+   S3 (assets, private) ◄── CloudFront (cdn. domain)
+   SES click/open tracking ◄── CloudFront (links. domain, HTTPS)
+```
+
+### Components
+
+| Component | Choice | Notes |
+|---|---|---|
+| Language | Python 3.13 (proposed) | FastAPI for HTTP, official `mcp` SDK for the MCP server, `pymongo` (async) |
+| IaC | AWS CDK (Python) | One app, stages for `dev` and `prod` |
+| API | API Gateway HTTP API + one Lambda | Mangum adapter. The minute tick pings the web Lambda, which keeps one instance warm at no cost. Provisioned concurrency (~€10/mo) is the upgrade if cold starts still show up. |
+| MCP | Same Lambda, route `/mcp` | Streamable HTTP in stateless JSON-response mode. Tools call the service layer directly, not the REST API. |
+| Scheduling | EventBridge Scheduler | One-time `at()` schedule per broadcast (auto-deletes after it runs). Reschedule = update, cancel = delete. A 1-minute tick handles sequences and picks up any broadcast whose schedule was missed. |
+| Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
+| Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
+| SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
+| Database | Existing Atlas cluster (AWS, EU) | Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. Separate database `newsletter`. |
+| Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. |
+| Secrets | SSM Parameter Store (SecureString, free) | Cloudflare API token, Turnstile secret, signing key for unsubscribe/confirm links. |
+| Network | No VPC | Lambdas have internet access by default, so there's no NAT gateway and no VPC endpoints to pay for. |
+
+### Network and access (lowest-cost setup)
+
+- Lambdas run outside a VPC, which is what keeps the cost down.
+- They sign in to Atlas with AWS IAM (MONGODB-AWS) over TLS: each Lambda signs in with its own execution role and short-lived credentials. There is no database password that can leak. If the cluster's tier doesn't support IAM auth, the fallback is a long random password in Parameter Store.
+- Atlas database users map to IAM roles with least privilege on the `newsletter` database only. The `web` role can't drop collections, and the read-only public endpoints use a role that only reads `broadcasts`.
+- **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
+- API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
+
+## Data model (MongoDB)
+
+| Collection | Key fields | Indexes |
+|---|---|---|
+| `subscribers` | `email` (lowercased), `status` (pending / active / unsubscribed / bounced / complained), `tags[]`, `fields{}`, `consent{source, form_id, ip, user_agent, confirmed_at, text_shown}`, `created_at`, `last_engaged_at` | unique `email`; `{status, tags}` |
+| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe), `at`, `meta` | `{subscriber_id, at}` |
+| `suppressions` | `email`, `reason`, `at`. Covers addresses that aren't subscribers too. | unique `email` |
+| `forms` | `slug`, `tags_to_add[]`, `sequence_to_enroll`, `redirect_urls`, `double_opt_in` | unique `slug` |
+| `broadcasts` | `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
+| `sequences` | `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
+| `enrollments` | `subscriber_id`, `sequence_id`, `step`, `next_step_at`, `status` | unique `{subscriber_id, sequence_id}`; `{status, next_step_at}` |
+| `automations` | `trigger{type: tag_added / form_submitted / event, value}`, `actions[]` | |
+| `sends` | `kind` (broadcast/sequence/transactional), `ref_id`, `step`, `subscriber_id`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
+| `events` | `ses_message_id`, `send_id`, `type`, `link_url`, `at`, `bot_suspected` | `{send_id}`; TTL on `at` (e.g. 13 months) |
+| `assets` | `sha256`, `url`, `width`, `height`, `alt` | unique `sha256` |
+| `api_keys` | `hash`, `name`, `scopes[]`, `last_used_at` | unique `hash` |
+
+Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with `$inc`), so raw events can expire.
+
+## Key flows
+
+**Subscribe (form)**
+`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence).
+
+**Unsubscribe**
+Every email has a signed link (`/public/u/{token}`, shows a confirm page) and headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. A POST to that URL unsubscribes immediately with no page. Both write to the consent log.
+
+**Broadcast**
+1. Draft through API/MCP, render a preview, send a test to yourself.
+2. `schedule(send_at)` → status `scheduled`, create the one-time EventBridge schedule.
+3. At `send_at`: `start-broadcast` claims it atomically (`scheduled → sending`), resolves the audience, removes suppressions, inserts `sends` docs in bulk (`queued`), and puts send IDs on SQS in batches of 10.
+4. Sender: claims each send (`queued → sending`), checks the broadcast isn't cancelled, renders with personalization and the unsubscribe token, calls SES with the config set and message tags, then stores the `MessageId` and marks it `sent`.
+5. When no `queued`/`sending` sends remain: mark `sent`. If `public`, set `published_at` and purge the Cloudflare cache tag `newsletter`.
+
+**Sequences**
+The minute tick finds `enrollments` with `next_step_at <= now`, claims each one, queues its send, and advances `step` and `next_step_at`. Respects the sequence's send window (for example 08:00–20:00 Europe/Amsterdam) and exits when the subscriber gets an exit tag or unsubscribes.
+
+**Inbound events (replacing Kajabi automations)**
+`POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences.
+
+**SES events**
+Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats.
+
+**Rendering**
+Single source: Markdown + a small set of shortcodes (button, image, divider). Two renderers:
+- Email: Jinja2 layout using tables, CSS inlined (premailer), plain-text part generated, physical address footer, unsubscribe link.
+- Web: clean semantic HTML returned by `/public/issues/{slug}` for Astro, with no tracking and no personalization tags.
+
+## API and MCP surface
+
+**REST** (`/v1`, bearer API key)
+
+- Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `GET /subscribers/{id}/activity`
+- Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
+- Sequences: CRUD, `POST /sequences/{id}/enroll`, `/unenroll`
+- Forms, automations, assets (`POST /assets` multipart → resized, hashed, public URL), api-keys, `POST /events`
+- `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
+
+**Public** (no auth): `POST /public/subscribe/{form}`, `GET /public/confirm`, `GET|POST /public/u/{token}`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
+
+**MCP tools** (thin wrappers over the service layer)
+
+`search_subscribers`, `get_subscriber`, `add_subscriber`, `tag_subscribers`, `import_subscribers`,
+`list_broadcasts`, `create_broadcast`, `update_broadcast`, `preview_broadcast`, `send_test`, `schedule_broadcast` (needs `send` scope), `cancel_broadcast`, `publish_broadcast`,
+`list_sequences`, `create_sequence`, `enroll_in_sequence`,
+`upload_asset`, `get_broadcast_stats`, `get_list_stats`, `count_audience` (dry-run a tag filter before sending).
+
+`schedule_broadcast` returns the resolved audience size and asks for an explicit `confirm: true` on a second call, as a guard against an agent sending by accident.
+
+## Repository layout
+
+```
+newsletter/
+  infra/                 CDK app (Python): network, data, api, workers, email, cdn, monitoring stacks
+  src/newsletter/
+    domain/              models (pydantic), audience resolution, rendering
+    services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
+    repo/                Mongo access, indexes, migrations
+    adapters/            ses.py (EmailSender protocol), scheduler.py, cloudflare.py, turnstile.py
+    entrypoints/         web.py (FastAPI + MCP), start_broadcast.py, sender.py, tick.py, events.py
+    templates/           email layout, confirm/unsubscribe pages
+  tests/                 unit (no AWS), integration (local Mongo + moto)
+  scripts/               kajabi_import.py
+  .github/workflows/     ci.yml (lint, test, cdk diff on PR), deploy.yml (OIDC, cdk deploy on main)
+```
+
+`EmailSender` is a protocol, so SES can later be swapped for Lettermint by adding one adapter.
+
+## Operations
+
+- **Alarms** (SNS → email): SES bounce rate > 2%, complaint rate > 0.08%, DLQ not empty, Lambda errors, broadcast stuck in `sending` > 1 h, budget thresholds.
+- **Logs**: structured JSON (Lambda Powertools), 30-day retention, never log email bodies.
+- **Backups**: Atlas backups as far as the tier offers them, plus a nightly `mongodump` of the `newsletter` database to S3 if the tier has none. The consent log is append-only.
+- **GDPR**: `DELETE /subscribers/{id}` erases personal data, keeps a hashed email in suppressions so the person isn't re-imported, and logs the erasure. Document processors: AWS (SES), MongoDB, Cloudflare.
+
+### Estimated monthly cost (prod)
+
+| Item | € / month |
+|---|---|
+| SES, ~200–300k emails, à la carte | 20–30 |
+| Lambda, SQS, API Gateway, EventBridge, CloudWatch | 2–6 |
+| S3 + CloudFront | 1–3 |
+| **Total excluding Atlas** | **~25–40** |
+| Atlas | whatever the existing cluster costs today; no upgrade needed |
+
+Everything except SES is pay-per-use, so the dev account costs close to nothing. Optional upgrades later: provisioned concurrency (~€10), private networking with PrivateLink and a NAT (~€50, plus Atlas M10 if the cluster is smaller).
