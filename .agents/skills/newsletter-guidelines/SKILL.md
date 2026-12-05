@@ -57,8 +57,9 @@ The list holds real people's addresses and their consent, and one wrong
 send reaches 40,000 of them.
 
 - **Never send to real addresses while developing or testing.** Use the SES
-  mailbox simulator, the development account, or your own address in a
-  test send.
+  mailbox simulator or your own address in a test send, from the
+  development stage. It shares its AWS account, and so its SES
+  reputation, with production.
 - **Never copy subscriber data out of production**: not into a test
   fixture, a log, an issue, a PR or a chat. Make up data for tests.
 - **Production changes only through a merged PR** and the deploy that

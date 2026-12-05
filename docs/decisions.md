@@ -8,6 +8,72 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-05: One AWS account per business, no Organization
+
+The plan had an AWS Organization for ArjanCodes: a management account, a
+production and a development account, and one sign-in for all three. That
+is more to set up and look after than one sender needs. ArjanCodes gets
+one account and Eggflame gets its own.
+
+What follows from it:
+
+- **Development and production are two stages in the same account.** They
+  share the SES sending limits, reputation and suppression list. A
+  development account would have stayed in the SES sandbox, which can't
+  email strangers; one account with production access can. So the
+  development stage is limited to the SES mailbox simulator and a short
+  list of test addresses
+  ([design.md](design.md#network-and-access-lowest-cost-setup)).
+- **The account-wide policies are gone:** refusing other regions, and
+  refusing to turn off CloudTrail. Those need an Organization. Budgets
+  with alerts and invoices by email stay.
+
+"AWS Organization" left step 1 of the roadmap, and "Guardrails for the
+accounts" became "Budgets".
+
+## 2026-12-05: A current Node.js setup, not a copy of the other backends
+
+The other backends are up to date in their versions, but their setup is
+what Next.js asks for, and they carry libraries Node has since replaced.
+This one has no Next.js, so it starts from what Node does now:
+
+- **ES modules and a `tsconfig` for Node,** with the stricter checks on.
+- **Node runs the TypeScript itself** and reads env files: no `tsx` and no
+  `dotenv`. esbuild still bundles the functions for Lambda.
+- **`Temporal` for dates and time zones,** not a date library. Sending
+  hours in Europe/Amsterdam, delays between steps and daylight saving are
+  what it is made for. It needs Node.js 26.
+- **The standard library before a dependency:** `structuredClone` for
+  copies, and one JSON logger.
+- **One zod schema per input,** used for checking the request, for the
+  OpenAPI document and for the MCP tool.
+- **Lambda on arm64,** which costs less per second than x86.
+
+Kept from the other backends: pnpm with its seven-day wait before a new
+release is installed, Biome, knip, Vitest, and one `verify` command that
+runs every check.
+
+Two things can only be settled when the scaffold is built, and each got a
+roadmap item: whether Lambda's Node.js 26 runtime is out of preview
+(otherwise Node.js 24 with a polyfill for `Temporal`), and which line of
+the MCP SDK to use (version 2 has its own Hono adapter, if it is stable
+by then).
+
+## 2026-12-05: TypeScript on Node.js, not Python
+
+Python was the proposal. The maintainer's other backends run on Node.js
+in TypeScript, so this one does too: one language and one set of tools
+across them. Nothing in the design depended on Python.
+
+- **The infrastructure is AWS CDK in TypeScript,** not SST: the design
+  stays as it is, and the whole repo is in one language.
+- **Hono and zod,** as in the other backends.
+- **The official MongoDB driver instead of Prisma,** which the other
+  backends use. Sending leans on atomic claims, `$inc` counters, TTL
+  indexes and sign-in with AWS IAM, which the driver gives directly.
+
+"Language" left "Still to decide".
+
 ## 2026-12-05: Public, under the MIT licence
 
 The repository was made public and the code put under the MIT licence.
