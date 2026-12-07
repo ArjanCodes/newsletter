@@ -95,16 +95,30 @@ Only in the full pass, and always for the whole repo, even when the pass
 is about one folder: these checks need the network and aren't about one
 piece of code.
 
-1. **Updates.** What has a newer version: the dependencies of the code and
-   of the infrastructure, the language version, the Lambda runtime and the
-   actions in `.github/workflows/`? There is no code yet; the PR that adds
-   the scaffold puts the commands here.
+1. **Updates.** What has a newer version?
+   - The dependencies (the code and the infrastructure share one
+     `package.json`): `pnpm outdated </dev/null`, then `pnpm update` for
+     the patch and minor ones. pnpm skips a release younger than seven
+     days (`pnpm-workspace.yaml`).
+   - pnpm itself: `packageManager` in `package.json`. Take the newest
+     release that is seven days old (`npm view pnpm time`).
+   - Node.js: `.node-version`, `engines` in `package.json` and the runtime
+     of the functions in `infra/` change together, and only once Lambda
+     has the new version out of preview.
+   - The actions in `.github/workflows/`, pinned by commit:
+     `gh api repos/<owner>/<action>/releases/latest --jq .tag_name`, and
+     the commit of that tag with
+     `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`.
+   - The CDK's feature flags in `cdk.json`:
+     `pnpm exec cdk flags --unstable=flags`. A flag can change what is
+     deployed, so look at `cdk diff` before taking one.
 
    Updates are done by hand, here: take the patch and minor ones together
    in one PR, with every check under "Checks" run. A major version, or an
    update that breaks something, gets its own issue.
-2. **Known vulnerabilities.** The open Dependabot alerts (turn them on in
-   the repository's settings once there are dependencies):
+2. **Known vulnerabilities.** `pnpm audit --prod </dev/null`, and the open
+   Dependabot alerts (the maintainer turns them on in the repository's
+   settings):
 
    ```sh
    gh api 'repos/ArjanCodes/newsletter/dependabot/alerts?state=open' --jq '.[] |
@@ -127,9 +141,17 @@ piece of code.
 
 ## Checks
 
-None yet: there is no code. The PR that adds the scaffold lists them here
-(format, lint, types, tests, and that the infrastructure still builds),
-and CI runs the same ones.
+`pnpm verify` runs them all, and CI runs the same command:
+
+- `pnpm lint`: Biome (format and lint; `pnpm format` fixes what it can)
+  and knip (unused files, exports and dependencies).
+- `pnpm typecheck`: `tsc`.
+- `pnpm test`: Vitest, the tests in `tests/`.
+- `pnpm synth`: the infrastructure synthesized for both stages, with the
+  functions bundled. It needs no AWS credentials.
+
+A change to the infrastructure also gets a `cdk diff` against what is
+deployed (see the `aws-project` skill).
 
 ## Report
 

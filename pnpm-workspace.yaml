@@ -1,0 +1,6 @@
+# A new release is installed only after seven days (in minutes).
+minimumReleaseAge: 10080
+
+# esbuild runs without its install script, so no package gets to run one.
+allowBuilds:
+  esbuild: false

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // The functions the CDK app bundles. knip finds the app itself in cdk.json.
+  "entry": ["src/entrypoints/*.ts"],
+  // The CDK bundles the functions with esbuild without importing it.
+  "ignoreDependencies": ["esbuild"]
+}

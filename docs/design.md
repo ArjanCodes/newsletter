@@ -3,10 +3,15 @@
 How the newsletter platform works: a backend-only newsletter and email
 marketing system, controlled through a REST API and an MCP server. It
 replaces Kajabi's email features for ArjanCodes first. Everything runs on
-AWS in the EU, with the data in MongoDB Atlas on AWS in the same region.
+AWS in the EU, with the data in MongoDB Atlas, also in the EU. The cluster
+is on Google Cloud for now and moves to AWS, into the Region of the
+deployment, later
+([decisions.md](decisions.md#2026-12-07-the-existing-atlas-cluster-for-now-on-google-cloud)).
 
-This is the design as planned on 2026-12-05; nothing is built yet. Change
-this file in the PR that changes how something works. The order of the
+This is the design as planned on 2026-12-05. Built so far is the scaffold:
+the infrastructure app with its two stages, the API with a health check
+that reaches the database, CI and the deploy. Change this file in the PR
+that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
 
@@ -56,7 +61,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
                                                                                       ▼
    SES config set events (delivery, bounce, complaint, open, click) ──► EventBridge ──► SQS ──► events Lambda
 
-   Lambdas (no VPC) ──TLS + AWS IAM auth──► MongoDB Atlas (AWS, same region)
+   Lambdas (no VPC) ──TLS + AWS IAM auth──► MongoDB Atlas (EU; on AWS in the same Region later)
 
    S3 (assets, private) ◄── CloudFront (cdn. domain)
    SES click/open tracking ◄── CloudFront (links. domain, HTTPS)
@@ -74,7 +79,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
 | Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
-| Database | Existing Atlas cluster (AWS, EU) | Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. Separate database `newsletter`. |
+| Database | Existing Atlas cluster (EU) | On Google Cloud for now; it moves to AWS, into the Region of the deployment, when it goes to M10 with full backups. Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. One database per stage: `newsletter` and `newsletter_dev`. |
 | Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
 | Secrets | SSM Parameter Store (SecureString, free) | Cloudflare API token, Turnstile secret, signing key for unsubscribe/confirm links. |
 | Network | No VPC | Lambdas have internet access by default, so there's no NAT gateway and no VPC endpoints to pay for. |
@@ -91,10 +96,12 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 ### Network and access (lowest-cost setup)
 
 - Lambdas run outside a VPC, which is what keeps the cost down.
-- They sign in to Atlas with AWS IAM (MONGODB-AWS) over TLS: each Lambda signs in with its own execution role and short-lived credentials. There is no database password that can leak. If the cluster's tier doesn't support IAM auth, the fallback is a long random password in Parameter Store.
+- They sign in to Atlas with AWS IAM (MONGODB-AWS) over TLS: each Lambda signs in with its own execution role and short-lived credentials. There is no database password that can leak. Atlas offers this on every tier and checks the role with AWS itself, wherever the cluster runs.
+- While the cluster is on Google Cloud, that connection crosses from one cloud to the other over the internet, so a query takes a little longer than it will from the same Region.
+- The cluster's host name is not in the repo. The maintainer puts it in Parameter Store, and the infrastructure reads it at every deploy: moving the cluster is a new value and a deploy.
 - Atlas database users map to IAM roles with least privilege on the `newsletter` database only. The `web` role can't drop collections, and the read-only public endpoints use a role that only reads `broadcasts`.
 - **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
-- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the SES sending limits and reputation. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
+- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
 
 ## Data model (MongoDB)
@@ -170,7 +177,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 ```
 newsletter/
-  infra/                 CDK app (TypeScript): network, data, api, workers, email, cdn, monitoring stacks
+  infra/                 CDK app (TypeScript): access (deploy and read-only roles) and api stacks; workers, email, cdn and monitoring as they are built
   src/
     domain/              models (zod), audience resolution, rendering
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
@@ -180,7 +187,7 @@ newsletter/
     templates/           email layout, confirm/unsubscribe pages
   tests/                 unit (no AWS), integration (mongodb-memory-server + aws-sdk-client-mock)
   scripts/               kajabi-import.ts
-  .github/workflows/     ci.yml (lint, test, cdk diff on PR), deploy.yml (OIDC, cdk deploy on main)
+  .github/workflows/     ci.yml (the checks and a synth on every PR), deploy.yml (OIDC; deploys main to dev, then to prod)
 ```
 
 `EmailSender` is an interface, so SES can later be swapped for Lettermint by adding one adapter.
@@ -200,6 +207,6 @@ newsletter/
 | Lambda, SQS, API Gateway, EventBridge, CloudWatch | 2–6 |
 | S3 + CloudFront | 1–3 |
 | **Total excluding Atlas** | **~25–40** |
-| Atlas | whatever the existing cluster costs today; no upgrade needed |
+| Atlas | whatever the existing cluster costs today, until it moves to M10 |
 
 Everything except SES is pay-per-use, so the dev stage costs close to nothing. Optional upgrades later: provisioned concurrency (~€10), private networking with PrivateLink and a NAT (~€50, plus Atlas M10 if the cluster is smaller).
