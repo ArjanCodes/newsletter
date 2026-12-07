@@ -128,7 +128,7 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 ## Key flows
 
 **Subscribe (form)**
-`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence).
+`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings marketing emails too. The text that was shown goes into the consent record.
 
 **Unsubscribe and preferences**
 Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.

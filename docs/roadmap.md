@@ -26,8 +26,9 @@ entry in [decisions.md](decisions.md) and leaves this list.
 - **Domains** (before step 2's forms and step 3's assets and links): the
   address before the @ that newsletters come from, and the subdomains for
   images (`cdn.`), tracked links (`links.`) and the API.
-- **Categories** (before step 2's categories): which categories someone
-  is in when they join through a form, a purchase or the import.
+- **Categories** (before step 2's categories): which categories a buyer
+  and an imported subscriber are in, and whether signing up for a lead
+  magnet also brings the newsletter.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -80,7 +81,10 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       unsubscribe from everything.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
-      unsubscribe pages with signed links.
+      unsubscribe pages with signed links. A message below each form says
+      which categories of email it brings: the newsletter and a lead
+      magnet both bring marketing emails too. That text is kept in the
+      consent record.
 - [ ] **Sending single emails** through SES (the confirmation email is the
       first). The development stage can send only to the mailbox simulator
       and the test addresses: in its role's permissions if SES can limit
