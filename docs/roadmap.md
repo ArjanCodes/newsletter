@@ -23,8 +23,6 @@ and 6 don't depend on step 5 and can move.
 Each of these holds up the step it names. When one is decided it gets an
 entry in [decisions.md](decisions.md) and leaves this list.
 
-- **Domains** (before step 2's forms and step 3's assets and links): the
-  subdomains for the API, images (`cdn.`) and tracked links (`links.`).
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -68,6 +66,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       behind API keys with scopes. (#12, #13)
 - [x] **Categories** of email, and each subscriber's choice of them, in
       the consent log; unsubscribers erased after 12 months. (#15)
+- [ ] **The API's domain:** `newsletter.arjancodes.com` for the
+      production stage, with its certificate, before the forms put it in
+      links. The development stage keeps API Gateway's own hostname.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links. An email's unsubscribe link,
@@ -92,7 +93,7 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **Rendering:** Markdown to the email (with a plain-text part) and to
       the web page, from one source.
 - [ ] **Assets:** uploading an image, resized and named by its content,
-      served from the `cdn.` domain.
+      served from `cdn.arjancodes.com`.
 - [ ] **Preview, test send, schedule and cancel.**
 - [ ] **Sending to the list:** the start of a broadcast, the queue, and the
       sender held under the SES sending rate, with nobody emailed twice.
@@ -101,7 +102,7 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **Events:** deliveries, bounces, complaints, opens and clicks from
       SES, the suppression list kept up to date, statistics per issue and
       per link, and clicks by scanners left out.
-- [ ] **Tracked links on the `links.` domain,** over HTTPS.
+- [ ] **Tracked links on `links.arjancodes.com`,** over HTTPS.
 - [ ] **A trial send to 40,000** simulated recipients in the development
       stage.
 - [ ] **Alarms:** bounce and complaint rates, messages that failed, errors,

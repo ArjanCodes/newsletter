@@ -8,6 +8,42 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: The service domains, in production only
+
+Production gets three subdomains of arjancodes.com:
+
+- **`newsletter.arjancodes.com`** for the API, the MCP server and the
+  public pages. Subscribers see this name: in the confirm, unsubscribe and
+  preferences pages, and in the `List-Unsubscribe` header. A name that
+  says what it is reads better there than `api.`, which is also too
+  generic to take for one of several ArjanCodes apps. `mail.` was not an
+  option: the bounce address uses it.
+- **`cdn.arjancodes.com`** for images and **`links.arjancodes.com`** for
+  tracked links, as planned. Links and images on the sender's own domain
+  help deliverability.
+
+The development stage uses the names AWS gives it: API Gateway's and
+CloudFront's own hostnames, and SES's default tracking domain. It sends
+only to the mailbox simulator and the test addresses, so its links don't
+need to look right, and that saves three certificates and their DNS
+records, added by hand. A development link can't be mistaken for a
+production one either.
+
+What follows from it:
+
+- **The certificates are public ACM certificates,** which are free and
+  renew themselves while their validation records stay in the DNS. The
+  API's is in the Region of the deployment, from the stack. The ones for
+  `cdn.` and `links.` have to be in `us-east-1`, because CloudFront takes
+  certificates only from there; nothing else runs or is stored there.
+  The CDK can't deploy to `us-east-1`, so they are requested in ACM by
+  hand and the stack gets their ARNs.
+- **The distributions use SNI,** the CDK's default, which costs nothing;
+  a dedicated IP would cost about $600 a month.
+- **The records at Cloudflare are DNS only,** not proxied: Cloudflare in
+  front of CloudFront and API Gateway would complicate the certificates
+  and the caching, and would see every open and click.
+
 ## 2026-12-07: Unsubscribers are erased after 12 months
 
 Erasing someone the moment they unsubscribe would put their address on
