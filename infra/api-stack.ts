@@ -27,23 +27,40 @@ export class ApiStack extends Stack {
       ATLAS_HOST_PARAMETER,
     );
 
-    const web = new NodejsFunction(this, "Web", {
-      entry: join(import.meta.dirname, "../src/entrypoints/web.ts"),
+    // Both functions run the same way and reach the same database.
+    const shared = {
       runtime: Runtime.NODEJS_26_X,
       architecture: Architecture.ARM_64,
       memorySize: 512,
       timeout: Duration.seconds(15),
       loggingFormat: LoggingFormat.JSON,
-      logGroup: new LogGroup(this, "WebLogs", {
-        retention: RetentionDays.ONE_MONTH,
-      }),
       environment: {
-        // No password: the function signs in to Atlas with its own role.
+        // No password: a function signs in to Atlas with its AWS role.
         MONGODB_URI: `mongodb+srv://${atlasHost}/?authSource=%24external&authMechanism=MONGODB-AWS`,
         MONGODB_DB: props.databaseName,
       },
       // Bundle the AWS SDK too, instead of counting on the copy in the runtime.
       bundling: { externalModules: [] },
+    };
+    const entrypoint = (name: string) =>
+      join(import.meta.dirname, `../src/entrypoints/${name}.ts`);
+    const logs = (id: string) =>
+      new LogGroup(this, id, { retention: RetentionDays.ONE_MONTH });
+
+    const web = new NodejsFunction(this, "Web", {
+      ...shared,
+      entry: entrypoint("web"),
+      logGroup: logs("WebLogs"),
+    });
+
+    // Makes and revokes API keys. Nothing routes to it: it is invoked with
+    // AWS credentials. It takes the web function's role, which is the
+    // stage's database user already.
+    const keys = new NodejsFunction(this, "Keys", {
+      ...shared,
+      entry: entrypoint("keys"),
+      logGroup: logs("KeysLogs"),
+      role: web.role,
     });
 
     const api = new HttpApi(this, "Api", {
@@ -56,9 +73,11 @@ export class ApiStack extends Stack {
       // A ceiling for the whole API, so a flood can't run up the bill or the
       // database's connections.
       throttle: { rateLimit: 50, burstLimit: 100 },
+      // No access log: some paths and queries hold a subscriber's address.
     });
 
     new CfnOutput(this, "ApiUrl", { value: stage.url });
+    new CfnOutput(this, "KeysFunctionName", { value: keys.functionName });
     // The Atlas database user of this stage is this role.
     if (web.role)
       new CfnOutput(this, "WebRoleArn", { value: web.role.roleArn });

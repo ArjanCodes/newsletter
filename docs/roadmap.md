@@ -4,13 +4,13 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-07): the scaffold is built. It is an empty system
-with a health check, in a development and a production stage, with CI and
-a deploy of `main`. SES can send: the sending domain is verified and the
-account has production access. What is left of step 1 waits for its
-moment or for the maintainer (budgets, the Atlas user for production,
-higher sending limits, DMARC reports). Next is step 2, starting with
-subscribers.
+Where we are (2026-12-07): the scaffold is built, in a development and a
+production stage, with CI and a deploy of `main`. SES can send: the
+sending domain is verified and the account has production access. What is
+left of step 1 waits for its moment or for the maintainer (budgets, the
+Atlas user for production, higher sending limits, DMARC reports). Step 2
+has started: the API has subscribers, behind API keys. Next are the
+categories.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -67,8 +67,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 ## 2. List and consent
 
-- [ ] **Subscribers:** adding, changing and removing them, tags, the
-      consent log and the suppression list, behind API keys with scopes.
+- [x] **Subscribers,** with the consent log and the suppression list,
+      behind API keys with scopes. (#12, #13)
 - [ ] **Categories:** the kinds of email the list gets, defined by the
       maintainer: at the start the newsletter, marketing emails and
       product emails. Every broadcast and sequence belongs to a category

@@ -67,7 +67,7 @@ send reaches 40,000 of them.
 - **Production changes only through a merged PR** and the deploy that
   follows it. No changes by hand in the AWS console, with the CLI or in
   Atlas, except what [docs/roadmap.md](../../../docs/roadmap.md) lists as
-  the maintainer's own setup.
+  the maintainer's own setup, and the API keys the maintainer makes.
 - Reading production (logs, stats, resources) to find a problem is fine.
 - **The repository is public.** The docs, comments, issues and PRs say how
   the system works, not how production is set up and protected in detail:
@@ -106,6 +106,19 @@ what to do instead.
 - **`@aws-sdk/credential-providers` stays,** although nothing imports it.
   The MongoDB driver loads it for the sign-in with the function's AWS
   role, and that sign-in fails without it.
+- **The integration tests need a real MongoDB,** which
+  `mongodb-memory-server-core` downloads on the first run and starts once
+  per run (`tests/setup/mongo.ts`). It is the `-core` package on purpose:
+  the full one downloads in an install script, which pnpm refuses. A test
+  file calls `useApi()` (`tests/integration/api.ts`) and gets the API on
+  an empty database for each test.
+- **A value from a request in an aggregation pipeline goes in
+  `$literal`.** Without it, MongoDB reads a string that starts with `$`
+  as the name of a field: a tag named `$email` would become the
+  subscriber's address.
+- **A bundled function is CommonJS,** in a `.js` file. To run one from
+  `cdk.out` by hand, copy it out of the repo as `.cjs` first: inside the
+  repo Node reads `.js` as an ES module.
 - **Biome leaves Markdown alone** (`biome.json`). Its formatter would
   rewrite the tables in the docs and AWS's rules in the `aws-project`
   skill, which have to stay as AWS wrote them.

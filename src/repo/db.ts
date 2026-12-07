@@ -1,19 +1,111 @@
-import { type Db, MongoClient } from "mongodb";
+import {
+  type ClientSession,
+  type Db,
+  MongoClient,
+  MongoServerError,
+  type ObjectId,
+} from "mongodb";
+import type { Scope } from "../domain/api-key.ts";
+import type { SubscriberStatus } from "../domain/subscriber.ts";
+import type { Suppression } from "../domain/suppression.ts";
 
-let client: MongoClient | undefined;
+interface SubscriberDoc {
+  _id: ObjectId;
+  /** Lowercased. */
+  email: string;
+  status: SubscriberStatus;
+  /** Sorted, each once. */
+  tags: string[];
+  fields: Record<string, string>;
+  consent: { source: string };
+  created_at: Date;
+}
 
 /**
- * This stage's database. The client is made on first use and kept for the
- * life of the function instance, so later invocations reuse its connection.
- * It signs in with the function's AWS role (MONGODB-AWS in the URI): there
- * is no database password.
+ * Append-only: the proof of who agreed to what, and when. It outlives the
+ * subscriber, so `meta` never holds personal data.
  */
-export function db(): Db {
+interface ConsentLogDoc {
+  _id: ObjectId;
+  subscriber_id: ObjectId;
+  action: "subscribe" | "confirm" | "unsubscribe" | "resubscribe" | "erase";
+  at: Date;
+  meta: Record<string, string>;
+}
+
+/** An address that must never be emailed, kept only as its SHA-256. */
+interface SuppressionDoc {
+  _id: string;
+  reason: Suppression["reason"];
+  at: Date;
+}
+
+interface ApiKeyDoc {
+  /** The SHA-256 of the key. The key itself is stored nowhere. */
+  _id: string;
+  name: string;
+  scopes: Scope[];
+  created_at: Date;
+  last_used_at?: Date;
+}
+
+export type { ConsentLogDoc, SubscriberDoc };
+
+export function collections(db: Db) {
+  return {
+    subscribers: db.collection<SubscriberDoc>("subscribers"),
+    consentLog: db.collection<ConsentLogDoc>("consent_log"),
+    suppressions: db.collection<SuppressionDoc>("suppressions"),
+    apiKeys: db.collection<ApiKeyDoc>("api_keys"),
+  };
+}
+
+export async function ensureIndexes(db: Db): Promise<void> {
+  const { subscribers, consentLog, apiKeys } = collections(db);
+  await Promise.all([
+    subscribers.createIndexes([
+      { key: { email: 1 }, unique: true },
+      { key: { status: 1, tags: 1 } },
+    ]),
+    consentLog.createIndexes([{ key: { subscriber_id: 1, at: 1 } }]),
+    apiKeys.createIndexes([{ key: { name: 1 }, unique: true }]),
+  ]);
+}
+
+/** All of `work`'s writes happen, or none of them. Pass the session to each. */
+export function transaction<T>(
+  db: Db,
+  work: (session: ClientSession) => Promise<T>,
+): Promise<T> {
+  return db.client.withSession((session) => session.withTransaction(work));
+}
+
+export function isDuplicateKey(error: unknown): boolean {
+  return error instanceof MongoServerError && error.code === 11000;
+}
+
+let client: MongoClient | undefined;
+let indexed: Promise<void> | undefined;
+
+/**
+ * This stage's database, with its indexes in place. The client is made on
+ * first use and kept for the life of the function instance, so later
+ * invocations reuse its connection. It signs in with the function's AWS role
+ * (MONGODB-AWS in the URI): there is no database password.
+ */
+export async function database(): Promise<Db> {
   client ??= new MongoClient(requiredEnv("MONGODB_URI"), {
     // Fail well inside API Gateway's 30 seconds when the cluster is unreachable.
     serverSelectionTimeoutMS: 5000,
   });
-  return client.db(requiredEnv("MONGODB_DB"));
+  const db = client.db(requiredEnv("MONGODB_DB"));
+  // Once per instance. A failure is tried again by the next invocation.
+  indexed ??= ensureIndexes(db).catch((error) => {
+    indexed = undefined;
+    throw error;
+  });
+  await indexed;
+  return db;
 }
 
 function requiredEnv(name: string): string {

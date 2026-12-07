@@ -11,5 +11,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["infra", "src", "tests"]
+  "include": ["infra", "src", "tests", "vitest.config.ts"]
 }

@@ -17,8 +17,10 @@
   },
   "dependencies": {
     "@aws-sdk/credential-providers": "^3.1181.0",
+    "@hono/zod-openapi": "^1.6.3",
     "hono": "^4.13.23",
-    "mongodb": "^7.9.1"
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
@@ -28,6 +30,7 @@
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
     "knip": "^6.49.0",
+    "mongodb-memory-server-core": "^11.4.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
