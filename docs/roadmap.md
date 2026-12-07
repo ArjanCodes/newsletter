@@ -71,7 +71,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       links. The development stage keeps API Gateway's own hostname.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
-      unsubscribe pages with signed links. An email's unsubscribe link,
+      unsubscribe pages with signed links. The pages are on the website,
+      built in its repository, and call the API. An email's unsubscribe link,
       and the one-click unsubscribe of a mail client, leave the category
       the email belongs to only. A second link, "Manage your
       preferences", opens a page where each category can be turned on or

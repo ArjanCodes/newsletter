@@ -8,6 +8,32 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: The subscriber pages are on arjancodes.com
+
+The confirm, unsubscribe and preferences pages are pages of the website,
+not of the API. `newsletter.arjancodes.com` serves no pages: it answers
+API calls, and its root sends people on to arjancodes.com.
+
+- **One look and one domain** for everything a subscriber sees, next to
+  the forms and the archive that were on the website already. The pages'
+  design lives in the website's repository, and the API doesn't render
+  HTML.
+- **Opening a link changes nothing.** Mail filters open every link in an
+  email. The page that opens asks the API with a POST, so a scanner can't
+  confirm or unsubscribe anyone.
+- **The one-click unsubscribe stays on the API.** A mail client POSTs to
+  the `List-Unsubscribe` URL from its own servers, without a page, and
+  nobody sees that URL.
+- **The token stays out of logs.** The links carry it after `#`, which the
+  browser keeps to itself, and the pages send it to the API in the
+  request, not in its URL. The pages send no referrer.
+- **The API accepts the website's origin only** (CORS), configured per
+  stage: production's is arjancodes.com, and the development stage's is a
+  preview deploy of the website at Cloudflare, which calls the
+  development API.
+
+The pages are built in the website's repository, with the Forms item.
+
 ## 2026-12-07: The service domains, in production only
 
 Production gets three subdomains of arjancodes.com:
