@@ -45,7 +45,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
                      │  GET /public/*                │ MCP (HTTP)
   Signup forms ──────┤  POST /public/subscribe       │
                      ▼                               ▼
-              API Gateway (HTTP API)   custom domain     
+              API Gateway (HTTP API)   newsletter. domain
                      │
                      ▼
             ┌─────────────────┐  one "web" Lambda: /v1/* REST, /mcp, /public/*
@@ -81,6 +81,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
 | Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
 | Sending domain | One SES identity for the account | Emails come from `arjan@arjancodes.com`, with replies to `support@arjancodes.com`. They are signed with DKIM. Bounces return to the `mail.` subdomain, so SPF passes in the domain's name too and the domain's own SPF record isn't touched. Both stages send with it. The DNS records are added by hand. |
+| Service domains | Subdomains of arjancodes.com, in production only | `newsletter.` for the API, MCP and public pages; `cdn.` for images; `links.` for tracked links. The development stage uses API Gateway's and CloudFront's own hostnames and SES's default tracking domain. Free public ACM certificates: the API's in the Region of the deployment, from the stack; those of `cdn.` and `links.` in `us-east-1`, where CloudFront takes them from, requested by hand. The DNS is at Cloudflare, records added by hand and not proxied. |
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
 | Database | Existing Atlas cluster (EU) | On Google Cloud for now; it moves to AWS, into the Region of the deployment, when it goes to M10 with full backups. Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. One database per stage: `newsletter` and `newsletter_dev`. |
 | Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
@@ -140,7 +141,7 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 `POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails. The text that was shown goes into the consent record.
 
 **Unsubscribe and preferences**
-Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
+Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://newsletter.arjancodes.com/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
 
 **Broadcast**
 1. Draft through API/MCP, render a preview, send a test to yourself.
