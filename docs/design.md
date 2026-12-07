@@ -21,6 +21,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 - One subscriber list (~40k) with tags, custom fields and a full consent record
 - Double opt-in forms, signed unsubscribe links and RFC 8058 one-click unsubscribe
+- Categories of email, defined by the maintainer, that people can unsubscribe from one at a time
 - Broadcasts written in Markdown, with test sends, scheduled sending and cancel/pause
 - Sequences (drip emails) with enrollment triggered by tags, forms or inbound events
 - Bounce/complaint handling and a suppression list

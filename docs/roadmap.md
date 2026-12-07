@@ -26,6 +26,9 @@ entry in [decisions.md](decisions.md) and leaves this list.
 - **Domains** (before step 2's forms and step 3's assets and links): the
   address before the @ that newsletters come from, and the subdomains for
   images (`cdn.`), tracked links (`links.`) and the API.
+- **Categories** (before step 2's categories): which categories there are
+  at the start, and what the one-click unsubscribe in a mail client does:
+  leave the email's category, or leave everything.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -68,6 +71,11 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 - [ ] **Subscribers:** adding, changing and removing them, tags, the
       consent log and the suppression list, behind API keys with scopes.
+- [ ] **Categories:** the kinds of email the list gets, defined by the
+      maintainer. Someone can unsubscribe from one category and stay on
+      the rest: the unsubscribe page lists them, next to leaving
+      everything. Every broadcast and sequence belongs to a category and
+      skips the people who left it.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links.
@@ -151,8 +159,6 @@ Ideas we want, in roughly this order, once the steps above are done.
   hide cold starts well enough.
 - **Eggflame:** a second deployment of the same code, in its own AWS
   account with its own database.
-- **Topics:** unsubscribing from one kind of email and staying on the
-  rest.
 - **A second sending provider** (Lettermint) behind the same interface, if
   sending from EU-only infrastructure becomes a requirement.
 - **A/B tests** of subject lines, and saved segments beyond tags.

@@ -8,6 +8,18 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: Categories people can unsubscribe from, in step 2
+
+The maintainer wants to define categories of email and let people
+unsubscribe from one category while staying on the others. It was under
+"Later" in the roadmap, as "Topics".
+
+It moved into step 2, because it shapes three things that are built in
+steps 2 and 3: what is kept about a subscriber, the unsubscribe page, and
+who a send goes to. Adding it afterwards would mean changing all three.
+
+Two questions about it went to "Still to decide" in the roadmap.
+
 ## 2026-12-07: Newsletters come from arjancodes.com
 
 The maintainer chose the domain itself as the sender, not a subdomain of
