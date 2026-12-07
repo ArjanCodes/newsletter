@@ -26,8 +26,6 @@ entry in [decisions.md](decisions.md) and leaves this list.
 - **Domains** (before step 2's forms and step 3's assets and links): the
   address before the @ that newsletters come from, and the subdomains for
   images (`cdn.`), tracked links (`links.`) and the API.
-- **Categories** (before step 2's Kajabi import script): which categories
-  an imported subscriber is in.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -89,7 +87,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       and the test addresses: in its role's permissions if SES can limit
       recipients there, otherwise in the code that calls SES.
 - [ ] **Kajabi import script,** with a dry run and a report of the rows it
-      skipped.
+      skipped. Everyone imported gets the newsletter and marketing
+      emails, and existing customers get product emails too.
 
 ## 3. Broadcasts
 

@@ -41,9 +41,8 @@ What someone gets depends on how they joined:
   that text is kept with the person's consent.
 - **Buying a product:** product emails and marketing emails, and the
   newsletter too if they ticked the box for it at checkout.
-
-What is still open went to "Still to decide" in the roadmap: which
-categories an imported subscriber is in.
+- **Imported from Kajabi:** the newsletter and marketing emails, and
+  product emails too for existing customers.
 
 ## 2026-12-07: Newsletters come from arjancodes.com
 
