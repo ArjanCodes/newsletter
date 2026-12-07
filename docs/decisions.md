@@ -18,6 +18,15 @@ It moved into step 2, because it shapes three things that are built in
 steps 2 and 3: what is kept about a subscriber, the unsubscribe page, and
 who a send goes to. Adding it afterwards would mean changing all three.
 
+There are at least three categories at the start:
+
+- **The newsletter.**
+- **Marketing emails.**
+- **Product emails:** news about a product, for example that something
+  important happened in a course.
+
+Categories are data, not code, so the maintainer can add one later.
+
 Two questions about it went to "Still to decide" in the roadmap.
 
 ## 2026-12-07: Newsletters come from arjancodes.com
