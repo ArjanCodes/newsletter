@@ -8,10 +8,47 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: Categories people can unsubscribe from, in step 2
+
+The maintainer wants to define categories of email and let people
+unsubscribe from one category while staying on the others. It was under
+"Later" in the roadmap, as "Topics".
+
+It moved into step 2, because it shapes three things that are built in
+steps 2 and 3: what is kept about a subscriber, the unsubscribe page, and
+who a send goes to. Adding it afterwards would mean changing all three.
+
+There are at least three categories at the start:
+
+- **The newsletter.**
+- **Marketing emails.**
+- **Product emails:** news about a product, for example that something
+  important happened in a course.
+
+Categories are data, not code, so the maintainer can add one later.
+
+Every email gets two links:
+
+- **Unsubscribe** leaves the category the email belongs to, and nothing
+  else. The one-click unsubscribe of a mail client does the same.
+- **Manage your preferences** opens a page where each category can be
+  turned on or off, with one button to unsubscribe from everything.
+
+What someone gets depends on how they joined:
+
+- **Signing up for the newsletter or for a lead magnet:** the newsletter
+  and marketing emails. A message below the subscribe form says so, and
+  that text is kept with the person's consent.
+- **Buying a product:** product emails and marketing emails, and the
+  newsletter too if they ticked the box for it at checkout.
+- **Imported from Kajabi:** the newsletter and marketing emails, and
+  product emails too for existing customers.
+
 ## 2026-12-07: Newsletters come from arjancodes.com
 
 The maintainer chose the domain itself as the sender, not a subdomain of
-it.
+it. Emails come from `arjan@arjancodes.com`, and a reply goes to
+`support@arjancodes.com`.
 
 What follows from it:
 
@@ -33,8 +70,8 @@ domain, and the request has no field for a sending rate any more. So the
 domain is verified first, then comes the request, and the higher sending
 rate is asked for after that.
 
-"Domains" in "Still to decide" shrank to what is still open: the address
-before the @, and the subdomains for images, tracked links and the API.
+"Domains" in "Still to decide" shrank to what is still open: the
+subdomains for images, tracked links and the API.
 
 ## 2026-12-07: The existing Atlas cluster for now, on Google Cloud
 

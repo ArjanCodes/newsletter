@@ -21,6 +21,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 - One subscriber list (~40k) with tags, custom fields and a full consent record
 - Double opt-in forms, signed unsubscribe links and RFC 8058 one-click unsubscribe
+- Categories of email, defined by the maintainer, that people can unsubscribe from one at a time
 - Broadcasts written in Markdown, with test sends, scheduled sending and cancel/pause
 - Sequences (drip emails) with enrollment triggered by tags, forms or inbound events
 - Bounce/complaint handling and a suppression list
@@ -78,7 +79,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | Scheduling | EventBridge Scheduler | One-time `at()` schedule per broadcast (auto-deletes after it runs). Reschedule = update, cancel = delete. A 1-minute tick handles sequences and picks up any broadcast whose schedule was missed. |
 | Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
 | Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
-| Sending domain | One SES identity for the account | Emails are signed with DKIM. Bounces return to the `mail.` subdomain, so SPF passes in the domain's name too and the domain's own SPF record isn't touched. Both stages send with it. The DNS records are added by hand. |
+| Sending domain | One SES identity for the account | Emails come from `arjan@arjancodes.com`, with replies to `support@arjancodes.com`. They are signed with DKIM. Bounces return to the `mail.` subdomain, so SPF passes in the domain's name too and the domain's own SPF record isn't touched. Both stages send with it. The DNS records are added by hand. |
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
 | Database | Existing Atlas cluster (EU) | On Google Cloud for now; it moves to AWS, into the Region of the deployment, when it goes to M10 with full backups. Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. One database per stage: `newsletter` and `newsletter_dev`. |
 | Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
@@ -127,10 +128,10 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 ## Key flows
 
 **Subscribe (form)**
-`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence).
+`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails. The text that was shown goes into the consent record.
 
-**Unsubscribe**
-Every email has a signed link (`/public/u/{token}`, shows a confirm page) and headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. A POST to that URL unsubscribes immediately with no page. Both write to the consent log.
+**Unsubscribe and preferences**
+Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
 
 **Broadcast**
 1. Draft through API/MCP, render a preview, send a test to yourself.
@@ -143,7 +144,7 @@ Every email has a signed link (`/public/u/{token}`, shows a confirm page) and he
 The minute tick finds `enrollments` with `next_step_at <= now`, claims each one, queues its send, and advances `step` and `next_step_at`. Respects the sequence's send window (for example 08:00–20:00 Europe/Amsterdam) and exits when the subscriber gets an exit tag or unsubscribes.
 
 **Inbound events (replacing Kajabi automations)**
-`POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences.
+`POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences. A purchase brings product emails and marketing emails, and the newsletter too if the buyer ticked the box for it at checkout.
 
 **SES events**
 Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats.
