@@ -128,7 +128,7 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 ## Key flows
 
 **Subscribe (form)**
-`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings marketing emails too. The text that was shown goes into the consent record.
+`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails. The text that was shown goes into the consent record.
 
 **Unsubscribe and preferences**
 Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
@@ -144,7 +144,7 @@ Every email has two signed links. The unsubscribe link (`/public/u/{token}`, sho
 The minute tick finds `enrollments` with `next_step_at <= now`, claims each one, queues its send, and advances `step` and `next_step_at`. Respects the sequence's send window (for example 08:00–20:00 Europe/Amsterdam) and exits when the subscriber gets an exit tag or unsubscribes.
 
 **Inbound events (replacing Kajabi automations)**
-`POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences.
+`POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences. A purchase brings product emails and marketing emails, and the newsletter too if the buyer ticked the box for it at checkout.
 
 **SES events**
 Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats.

@@ -34,13 +34,16 @@ Every email gets two links:
 - **Manage your preferences** opens a page where each category can be
   turned on or off, with one button to unsubscribe from everything.
 
-Signing up for the newsletter or for a lead magnet also signs someone up
-for marketing emails. A message below the subscribe form says so, and
-that text is kept with the person's consent.
+What someone gets depends on how they joined:
+
+- **Signing up for the newsletter or for a lead magnet:** the newsletter
+  and marketing emails. A message below the subscribe form says so, and
+  that text is kept with the person's consent.
+- **Buying a product:** product emails and marketing emails, and the
+  newsletter too if they ticked the box for it at checkout.
 
 What is still open went to "Still to decide" in the roadmap: which
-categories a buyer and an imported subscriber are in, and whether a lead
-magnet also brings the newsletter.
+categories an imported subscriber is in.
 
 ## 2026-12-07: Newsletters come from arjancodes.com
 

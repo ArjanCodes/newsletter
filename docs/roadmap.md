@@ -26,9 +26,8 @@ entry in [decisions.md](decisions.md) and leaves this list.
 - **Domains** (before step 2's forms and step 3's assets and links): the
   address before the @ that newsletters come from, and the subdomains for
   images (`cdn.`), tracked links (`links.`) and the API.
-- **Categories** (before step 2's categories): which categories a buyer
-  and an imported subscriber are in, and whether signing up for a lead
-  magnet also brings the newsletter.
+- **Categories** (before step 2's Kajabi import script): which categories
+  an imported subscriber is in.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -82,9 +81,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links. A message below each form says
-      which categories of email it brings: the newsletter and a lead
-      magnet both bring marketing emails too. That text is kept in the
-      consent record.
+      which categories of email it brings: signing up for the newsletter
+      or for a lead magnet brings the newsletter and marketing emails.
+      That text is kept in the consent record.
 - [ ] **Sending single emails** through SES (the confirmation email is the
       first). The development stage can send only to the mailbox simulator
       and the test addresses: in its role's permissions if SES can limit
@@ -128,7 +127,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **Automations:** a tag added, a form submitted or an event from
       outside starts a sequence or adds a tag.
 - [ ] **Events from outside:** purchases from Stripe and the course
-      platform arrive at `/v1/events`.
+      platform arrive at `/v1/events`. A purchase brings product emails
+      and marketing emails, and the newsletter too if the box for it was
+      ticked at checkout.
 
 ## 6. Public archive
 
