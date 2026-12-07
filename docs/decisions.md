@@ -8,6 +8,25 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: Unsubscribers are erased after 12 months
+
+Erasing someone the moment they unsubscribe would put their address on
+the suppression list, so they could never sign up again, and an
+unsubscribe by mistake couldn't be undone. Keeping them for ever keeps
+data that is no longer needed. So they are kept for 12 months and then
+erased by MongoDB itself, with a TTL index. Someone who wants their data
+gone sooner uses "Delete my data" on the preferences page, which comes
+with the forms.
+
+## 2026-12-07: The category links come with the forms
+
+The categories item was built in two parts. The categories themselves,
+and each subscriber's choice of them in the consent log, came first
+(#15). The unsubscribe link, the one-click unsubscribe and the
+preferences page moved to the Forms item: they need signed links and
+public pages, which the forms build anyway, and they can't be put in an
+email before there is one to send.
+
 ## 2026-12-07: Categories people can unsubscribe from, in step 2
 
 The maintainer wants to define categories of email and let people

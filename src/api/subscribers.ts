@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  categoryChangesSchema,
   idSchema,
   newSubscriberSchema,
   subscriberChangesSchema,
@@ -10,6 +11,7 @@ import {
 } from "../domain/subscriber.ts";
 import {
   addSubscriber,
+  changeCategories,
   changeSubscriber,
   getSubscriber,
   listSubscribers,
@@ -23,6 +25,7 @@ const notFound = refusal("There is no such subscriber");
 const conflict = refusal(
   "The address is a subscriber already, or on the suppression list",
 );
+const unknownCategory = refusal("A category that doesn't exist");
 
 export function subscriberRoutes(app: Api): void {
   app.openapi(
@@ -33,6 +36,7 @@ export function subscriberRoutes(app: Api): void {
       request: { body: body(newSubscriberSchema) },
       responses: {
         201: json(subscriberSchema, "The new subscriber"),
+        400: unknownCategory,
         409: conflict,
       },
     }),
@@ -107,6 +111,27 @@ export function subscriberRoutes(app: Api): void {
         await tagSubscriber(c.var.db, id, c.req.valid("json")),
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/subscribers/{id}/categories",
+      summary: "Join and leave categories of email for a subscriber",
+      description: "Each change goes into the consent log.",
+      request: { params, body: body(categoryChangesSchema) },
+      responses: {
+        200: json(subscriberSchema, "The subscriber after the change"),
+        400: unknownCategory,
+        404: notFound,
+      },
+    }),
+    async (c) => {
+      const meta = { key: c.var.apiKey.name };
+      const { id } = c.req.valid("param");
+      const changes = c.req.valid("json");
+      return c.json(await changeCategories(c.var.db, id, changes, meta), 200);
     },
   );
 

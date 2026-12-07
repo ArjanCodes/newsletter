@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createApp } from "../../src/api/app.ts";
 import { collections } from "../../src/repo/db.ts";
 import { createApiKey } from "../../src/services/api-keys.ts";
-import { useApi } from "./api.ts";
+import { newsletter, useApi } from "./api.ts";
 
 const api = useApi();
 
@@ -14,7 +14,10 @@ async function consentLog() {
 
 async function add(email: string, more = {}) {
   const call = await api.as("read", "write");
-  const response = await call("POST", "/v1/subscribers", { email, ...more });
+  const response = await call("POST", "/v1/subscribers", {
+    ...newsletter(email),
+    ...more,
+  });
   expect(response.status).toBe(201);
   return { call, subscriber: await response.json() };
 }
@@ -31,6 +34,7 @@ test("adding a subscriber makes them active and logs the consent", async () => {
     email: "ada@example.com",
     status: "active",
     tags: ["course", "python"],
+    categories: ["newsletter"],
     fields: { first_name: "Ada" },
     consent: { source: "checkout" },
     created_at: expect.any(String),
@@ -48,9 +52,11 @@ test("adding a subscriber makes them active and logs the consent", async () => {
 test("an address can be added only once, whatever its case", async () => {
   const { call } = await add("ada@example.com");
 
-  const again = await call("POST", "/v1/subscribers", {
-    email: "ADA@example.com",
-  });
+  const again = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("ADA@example.com"),
+  );
 
   expect(again.status).toBe(409);
   expect((await again.json()).error).toBe("already_subscribed");
@@ -102,6 +108,7 @@ test("a subscriber that doesn't exist is a 404, and an id that isn't one a 400",
   expect((await call("GET", nobody)).status).toBe(404);
   expect((await call("PATCH", nobody, {})).status).toBe(404);
   expect((await call("POST", `${nobody}/tags`, {})).status).toBe(404);
+  expect((await call("POST", `${nobody}/categories`, {})).status).toBe(404);
   expect((await call("DELETE", nobody)).status).toBe(404);
   expect((await call("GET", "/v1/subscribers/1")).status).toBe(400);
 });
@@ -111,7 +118,7 @@ test("the list is filtered by status, tag and address, and comes in pages", asyn
     tags: ["python"],
   });
   for (const email of ["grace@example.com", "alan@example.com"])
-    await call("POST", "/v1/subscribers", { email });
+    await call("POST", "/v1/subscribers", newsletter(email));
   await call("PATCH", `/v1/subscribers/${ada.id}`, { status: "unsubscribed" });
 
   const emails = async (query: string) => {
@@ -155,7 +162,7 @@ test("changing fields merges them, and null removes one", async () => {
 
 test("a subscriber can't take the address of another", async () => {
   const { call, subscriber } = await add("ada@example.com");
-  await call("POST", "/v1/subscribers", { email: "grace@example.com" });
+  await call("POST", "/v1/subscribers", newsletter("grace@example.com"));
 
   const response = await call("PATCH", `/v1/subscribers/${subscriber.id}`, {
     email: "grace@example.com",
@@ -233,9 +240,39 @@ test("removing a subscriber erases their data and keeps the address from being a
     "erase",
   ]);
 
-  const again = await call("POST", "/v1/subscribers", {
-    email: "ada@example.com",
-  });
+  const again = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("ada@example.com"),
+  );
   expect(again.status).toBe(409);
   expect((await again.json()).error).toBe("suppressed");
+});
+
+test("unsubscribing sets when the subscriber is erased, and subscribing again clears it", async () => {
+  const { call, subscriber } = await add("ada@example.com");
+  const path = `/v1/subscribers/${subscriber.id}`;
+  const change = async (status: string) =>
+    (await call("PATCH", path, { status })).json();
+
+  const { erase_at } = await change("unsubscribed");
+  const inAYear = Temporal.Now.zonedDateTimeISO("UTC").add({ months: 12 });
+  const gap = Temporal.Instant.from(erase_at).until(inAYear.toInstant());
+  expect(Math.abs(gap.total("seconds"))).toBeLessThan(60);
+  // Unsubscribing again doesn't move the date.
+  expect((await change("unsubscribed")).erase_at).toBe(erase_at);
+  const entries = await collections(api.db()).consentLog.find().toArray();
+  expect(entries[1]?.erase_at?.toISOString()).toBe(erase_at);
+
+  expect((await change("active")).erase_at).toBeUndefined();
+  const doc = await collections(api.db()).subscribers.findOne();
+  expect(doc).not.toHaveProperty("erase_at");
+});
+
+test("a TTL index erases subscribers once erase_at has passed", async () => {
+  const indexes = await collections(api.db()).subscribers.indexes();
+
+  expect(indexes).toContainEqual(
+    expect.objectContaining({ key: { erase_at: 1 }, expireAfterSeconds: 0 }),
+  );
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { suppress } from "../../src/services/suppressions.ts";
-import { useApi } from "./api.ts";
+import { newsletter, useApi } from "./api.ts";
 
 const api = useApi();
 const entry = "/v1/suppressions/ada%40example.com";
@@ -8,7 +8,7 @@ const entry = "/v1/suppressions/ada%40example.com";
 test("an address on the suppression list can't be added, until it is taken off", async () => {
   const call = await api.as("read", "write");
   const add = () =>
-    call("POST", "/v1/subscribers", { email: "ada@example.com" });
+    call("POST", "/v1/subscribers", newsletter("ada@example.com"));
 
   const suppressed = await call("PUT", entry);
   expect(suppressed.status).toBe(200);
@@ -28,7 +28,7 @@ test("an address on the suppression list can't be added, until it is taken off",
 
 test("a subscriber's address isn't put on the list by hand", async () => {
   const call = await api.as("write");
-  await call("POST", "/v1/subscribers", { email: "ada@example.com" });
+  await call("POST", "/v1/subscribers", newsletter("ada@example.com"));
 
   const response = await call("PUT", entry);
 
@@ -38,9 +38,11 @@ test("a subscriber's address isn't put on the list by hand", async () => {
 
 test("a subscriber can't change to a suppressed address", async () => {
   const call = await api.as("read", "write");
-  const added = await call("POST", "/v1/subscribers", {
-    email: "grace@example.com",
-  });
+  const added = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("grace@example.com"),
+  );
   const path = `/v1/subscribers/${(await added.json()).id}`;
   await call("PUT", entry);
 
@@ -55,9 +57,11 @@ test("a subscriber can't change to a suppressed address", async () => {
 
 test("a subscriber whose address got suppressed can't subscribe again", async () => {
   const call = await api.as("write");
-  const added = await call("POST", "/v1/subscribers", {
-    email: "ada@example.com",
-  });
+  const added = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("ada@example.com"),
+  );
   const path = `/v1/subscribers/${(await added.json()).id}`;
   await call("PATCH", path, { status: "unsubscribed" });
   // As a bounce or a complaint will do it, for someone who is on the list.
