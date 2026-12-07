@@ -6,11 +6,11 @@ an item that has one shows its number.
 
 Where we are (2026-12-07): the scaffold is built. It is an empty system
 with a health check, in a development and a production stage, with CI and
-a deploy of `main`. The sending domain is decided and is in the
-infrastructure code as an SES identity. Next in step 1 is what only the
-maintainer can do (the domain's DNS records, then the request for SES
-production access, and the Atlas user for production) and the questions
-under "Still to decide".
+a deploy of `main`. SES can send: the sending domain is verified and the
+account has production access. What is left of step 1 waits for its
+moment or for the maintainer (budgets, the Atlas user for production,
+higher sending limits, DMARC reports). Next is step 2, starting with
+subscribers.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -46,19 +46,16 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       ([design.md](design.md#network-and-access-lowest-cost-setup)). The
       role exists once `main` has deployed. Done: the cluster's host name
       in Parameter Store, and the user for development.
-- [ ] **SES:** in this order, because AWS approves the request for
-      production access faster for a verified domain.
+- [ ] **SES:**
   - [x] **The domain as an identity,** with DKIM and the bounce address
         on `mail.`. (#9)
-  - [ ] **Its DNS records** (maintainer): three for DKIM, two for the
-        bounce address.
-  - [ ] **The request for production access** (maintainer), once the
-        domain shows as verified: mail type marketing. AWS answers within
-        four days.
-  - [ ] **The sending limits** (maintainer), once the request is granted:
-        about 50 a second, and a daily quota above one send to the whole
-        list. They are asked for in Service Quotas; the request above has
-        no field for them.
+  - [x] **Its DNS records:** the domain, DKIM and the bounce address are
+        verified.
+  - [x] **Production access:** granted, with 50,000 emails a day and 14 a
+        second.
+  - [ ] **Higher sending limits** (maintainer), before step 7's
+        migration: about 50 a second, and a daily quota with room above
+        one send to the whole list. They are asked for in Service Quotas.
   - [ ] **DMARC reports:** the record exists, at `p=none`; it needs an
         address for the reports.
   - [ ] **A configuration set that reports events.**
