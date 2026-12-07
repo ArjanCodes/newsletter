@@ -47,7 +47,8 @@ What someone gets depends on how they joined:
 ## 2026-12-07: Newsletters come from arjancodes.com
 
 The maintainer chose the domain itself as the sender, not a subdomain of
-it.
+it. Emails come from `arjan@arjancodes.com`, and a reply goes to
+`support@arjancodes.com`.
 
 What follows from it:
 
@@ -69,8 +70,8 @@ domain, and the request has no field for a sending rate any more. So the
 domain is verified first, then comes the request, and the higher sending
 rate is asked for after that.
 
-"Domains" in "Still to decide" shrank to what is still open: the address
-before the @, and the subdomains for images, tracked links and the API.
+"Domains" in "Still to decide" shrank to what is still open: the
+subdomains for images, tracked links and the API.
 
 ## 2026-12-07: The existing Atlas cluster for now, on Google Cloud
 

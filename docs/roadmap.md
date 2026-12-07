@@ -24,8 +24,7 @@ Each of these holds up the step it names. When one is decided it gets an
 entry in [decisions.md](decisions.md) and leaves this list.
 
 - **Domains** (before step 2's forms and step 3's assets and links): the
-  address before the @ that newsletters come from, and the subdomains for
-  images (`cdn.`), tracked links (`links.`) and the API.
+  subdomains for the API, images (`cdn.`) and tracked links (`links.`).
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -58,7 +57,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
         one send to the whole list. They are asked for in Service Quotas.
   - [ ] **DMARC reports:** the record exists, at `p=none`; it needs an
         address for the reports.
-  - [ ] **A configuration set that reports events.**
+  - [ ] **A configuration set that reports events.** Until it does, SES
+        forwards bounces and complaints to the sender's mailbox; that
+        forwarding is turned off with it.
 - [x] **The Lambda runtime:** Node.js 26 on arm64. (#7)
 - [x] **Scaffold:** the infrastructure app with both stages, CI, the
       deploy of `main` and the read-only role. (#7)
