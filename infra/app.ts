@@ -1,6 +1,7 @@
 import { App, Stage } from "aws-cdk-lib";
 import { AccessStack } from "./access-stack.ts";
 import { ApiStack } from "./api-stack.ts";
+import { EmailStack } from "./email-stack.ts";
 
 const app = new App();
 
@@ -12,6 +13,11 @@ const env = {
 };
 
 new AccessStack(app, "access", { env, stackName: "newsletter-access" });
+new EmailStack(app, "email", {
+  env,
+  stackName: "newsletter-email",
+  domain: "arjancodes.com",
+});
 
 // Both stages live in the same account and on the same Atlas cluster, each
 // with its own database.

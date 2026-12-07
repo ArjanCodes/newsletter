@@ -78,6 +78,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | Scheduling | EventBridge Scheduler | One-time `at()` schedule per broadcast (auto-deletes after it runs). Reschedule = update, cancel = delete. A 1-minute tick handles sequences and picks up any broadcast whose schedule was missed. |
 | Fan-out | SQS standard queue + sender Lambda | Event source mapping `MaximumConcurrency` keeps us under the SES send rate. DLQ with alarm. |
 | Sending | SES v2 `SendEmail`, one call per recipient | Lets us set per-recipient `List-Unsubscribe` headers and keeps idempotency simple. At 50/s a 40k send takes ~14 min. |
+| Sending domain | One SES identity for the account | Emails are signed with DKIM. Bounces return to the `mail.` subdomain, so SPF passes in the domain's name too and the domain's own SPF record isn't touched. Both stages send with it. The DNS records are added by hand. |
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
 | Database | Existing Atlas cluster (EU) | On Google Cloud for now; it moves to AWS, into the Region of the deployment, when it goes to M10 with full backups. Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. One database per stage: `newsletter` and `newsletter_dev`. |
 | Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
@@ -101,7 +102,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - The cluster's host name is not in the repo. The maintainer puts it in Parameter Store, and the infrastructure reads it at every deploy: moving the cluster is a new value and a deploy.
 - Atlas database users map to IAM roles with least privilege on the `newsletter` database only. The `web` role can't drop collections, and the read-only public endpoints use a role that only reads `broadcasts`.
 - **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
-- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
+- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the sending domain and the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
 
 ## Data model (MongoDB)
@@ -177,7 +178,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 ```
 newsletter/
-  infra/                 CDK app (TypeScript): access (deploy and read-only roles) and api stacks; workers, email, cdn and monitoring as they are built
+  infra/                 CDK app (TypeScript): access (deploy and read-only roles), email (the sending domain) and api stacks; workers, cdn and monitoring as they are built
   src/
     domain/              models (zod), audience resolution, rendering
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)

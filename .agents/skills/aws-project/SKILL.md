@@ -50,15 +50,16 @@ at the bottom of this file, unchanged.
 
 ## The infrastructure code
 
-The CDK app is in `infra/`, started by `cdk.json`. One `access` stack for
-the whole account (the deploy role for GitHub, the read-only role), and
-per stage (`dev`, `prod`) the stacks of the system.
+The CDK app is in `infra/`, started by `cdk.json`. Two stacks for the
+whole account: `access` (the deploy role for GitHub, the read-only role)
+and `email` (the sending domain in SES). Per stage (`dev`, `prod`) the
+stacks of the system.
 
 - **The account and the Region come from the credentials,** not from the
   code. `pnpm synth` needs none.
 - **Compare before deploying:**
   `pnpm exec cdk diff "dev/*" --profile <name>`.
-- **Production and the access stack deploy from `main` only,** through
+- **Production and the account's stacks deploy from `main` only,** through
   `.github/workflows/deploy.yml`: development first, its health check,
   then production. The development stage may be deployed by hand
   (`pnpm exec cdk deploy "dev/*" --profile <name>`) when the maintainer
@@ -68,6 +69,11 @@ per stage (`dev`, `prod`) the stacks of the system.
   `AWS_REGION`), so the public logs show neither. The workflow also hides
   the values of the stacks' outputs in its log, because they name
   resources. To see them, ask CloudFormation for the stack's outputs.
+- **The sending domain's DNS records aren't in a stack.** The DNS is not
+  at AWS, so the maintainer adds them by hand. SES has them once the
+  `email` stack is deployed: `aws sesv2 get-email-identity
+  --email-identity <domain> --profile <name>` gives the three DKIM tokens
+  and the bounce subdomain, and says whether each is verified.
 - **For looking, use the read-only role** when the machine has a CLI
   profile for it (`aws configure list-profiles`): it can read everything
   except what is encrypted or in a bucket, and change nothing.

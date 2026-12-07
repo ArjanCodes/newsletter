@@ -6,10 +6,11 @@ an item that has one shows its number.
 
 Where we are (2026-12-07): the scaffold is built. It is an empty system
 with a health check, in a development and a production stage, with CI and
-a deploy of `main`. The development stage is deployed and reaches the
-database. Next in step 1 is what only the maintainer can do (the Atlas
-user for production, the request for SES production access) and the
-questions under "Still to decide".
+a deploy of `main`. The sending domain is decided and is in the
+infrastructure code as an SES identity. Next in step 1 is what only the
+maintainer can do (the domain's DNS records, then the request for SES
+production access, and the Atlas user for production) and the questions
+under "Still to decide".
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -22,9 +23,9 @@ and 6 don't depend on step 5 and can move.
 Each of these holds up the step it names. When one is decided it gets an
 entry in [decisions.md](decisions.md) and leaves this list.
 
-- **Domains** (before step 1's SES setup): the address newsletters come
-  from, and the subdomains for the bounce address (`mail.`), images
-  (`cdn.`), tracked links (`links.`) and the API.
+- **Domains** (before step 2's forms and step 3's assets and links): the
+  address before the @ that newsletters come from, and the subdomains for
+  images (`cdn.`), tracked links (`links.`) and the API.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -45,11 +46,22 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       ([design.md](design.md#network-and-access-lowest-cost-setup)). The
       role exists once `main` has deployed. Done: the cluster's host name
       in Parameter Store, and the user for development.
-- [ ] **SES:** the domain verified, DKIM, a bounce address on a subdomain,
-      a DMARC record (starting at `p=none` with reports), and a
-      configuration set that reports events. **Ask for production access
-      first** (maintainer): it can take days. Ask for a sending rate of
-      about 50 a second.
+- [ ] **SES:** in this order, because AWS approves the request for
+      production access faster for a verified domain.
+  - [x] **The domain as an identity,** with DKIM and the bounce address
+        on `mail.`. (#9)
+  - [ ] **Its DNS records** (maintainer): three for DKIM, two for the
+        bounce address.
+  - [ ] **The request for production access** (maintainer), once the
+        domain shows as verified: mail type marketing. AWS answers within
+        four days.
+  - [ ] **The sending limits** (maintainer), once the request is granted:
+        about 50 a second, and a daily quota above one send to the whole
+        list. They are asked for in Service Quotas; the request above has
+        no field for them.
+  - [ ] **DMARC reports:** the record exists, at `p=none`; it needs an
+        address for the reports.
+  - [ ] **A configuration set that reports events.**
 - [x] **The Lambda runtime:** Node.js 26 on arm64. (#7)
 - [x] **Scaffold:** the infrastructure app with both stages, CI, the
       deploy of `main` and the read-only role. (#7)

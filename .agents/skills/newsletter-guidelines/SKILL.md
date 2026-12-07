@@ -97,6 +97,9 @@ what to do instead.
 - **Run the CDK through pnpm** (`pnpm synth`, `pnpm exec cdk …`). To
   bundle a function the CDK calls `pnpm` itself, so `node_modules/.bin/cdk`
   fails with `spawnSync pnpm ENOENT` on a machine without pnpm on the PATH.
+  `npx pnpm@<version> synth` fails there the same way. Put a two-line
+  script named `pnpm` that runs `exec npx --yes pnpm@<version> "$@"` in a
+  folder on the PATH, outside the repo.
 - **Imports name the file with `.ts`** (`./db.ts`, not `./db.js` or
   `./db`). Node runs the TypeScript as it is. The type check accepts
   `.js` too, and Node then can't find the file.

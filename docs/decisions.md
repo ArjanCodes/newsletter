@@ -8,6 +8,34 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: Newsletters come from arjancodes.com
+
+The maintainer chose the domain itself as the sender, not a subdomain of
+it.
+
+What follows from it:
+
+- **One SES identity for the domain, in the infrastructure code.** An
+  account has one identity for a domain, so both stages send with it
+  ([design.md](design.md#components)).
+- **Bounces return to `mail.arjancodes.com`,** which nothing used. SPF is
+  checked on that name, so the domain's own SPF record stays as it is,
+  and SPF passes in the domain's name next to DKIM.
+- **The domain already has a DMARC record,** at `p=none` and without an
+  address for reports. What is left of the roadmap's DMARC work is that
+  address.
+- **The maintainer adds the DNS records by hand.** The domain's DNS is
+  not at AWS, so no stack can.
+
+It also changed the order of the SES work. The roadmap asked for
+production access first. AWS approves that request faster for a verified
+domain, and the request has no field for a sending rate any more. So the
+domain is verified first, then comes the request, and the higher sending
+rate is asked for after that.
+
+"Domains" in "Still to decide" shrank to what is still open: the address
+before the @, and the subdomains for images, tracked links and the API.
+
 ## 2026-12-07: The existing Atlas cluster for now, on Google Cloud
 
 The existing cluster runs on Google Cloud, in an EU region. For that case
