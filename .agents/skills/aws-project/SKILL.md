@@ -65,7 +65,9 @@ per stage (`dev`, `prod`) the stacks of the system.
   agrees.
 - **The deploy signs in through GitHub's OIDC.** The role it takes and the
   Region are secrets of the repository (`AWS_DEPLOY_ROLE_ARN`,
-  `AWS_REGION`), so the public logs show neither.
+  `AWS_REGION`), so the public logs show neither. The workflow also hides
+  the values of the stacks' outputs in its log, because they name
+  resources. To see them, ask CloudFormation for the stack's outputs.
 - **For looking, use the read-only role** when the machine has a CLI
   profile for it (`aws configure list-profiles`): it can read everything
   except what is encrypted or in a bucket, and change nothing.
