@@ -5,7 +5,7 @@ import {
   listApiKeys,
   revokeApiKey,
 } from "../../src/services/api-keys.ts";
-import { useApi } from "./api.ts";
+import { newsletter, useApi } from "./api.ts";
 
 const api = useApi();
 
@@ -30,9 +30,11 @@ test("a key with the read scope reads subscribers but can't change them", async 
   const call = await api.as("read");
 
   const read = await call("GET", "/v1/subscribers");
-  const add = await call("POST", "/v1/subscribers", {
-    email: "ada@example.com",
-  });
+  const add = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("ada@example.com"),
+  );
 
   expect(read.status).toBe(200);
   expect(add.status).toBe(403);
@@ -42,9 +44,11 @@ test("a key with the read scope reads subscribers but can't change them", async 
 test("a key with only the write scope adds subscribers but can't read the list", async () => {
   const call = await api.as("write");
 
-  const add = await call("POST", "/v1/subscribers", {
-    email: "ada@example.com",
-  });
+  const add = await call(
+    "POST",
+    "/v1/subscribers",
+    newsletter("ada@example.com"),
+  );
   const read = await call("GET", "/v1/subscribers");
 
   expect(add.status).toBe(201);
@@ -99,9 +103,12 @@ test("the OpenAPI document lists the routes", async () => {
   expect(response.status).toBe(200);
   const { paths } = await response.json();
   expect(Object.keys(paths)).toEqual([
+    "/v1/categories",
+    "/v1/categories/{slug}",
     "/v1/subscribers",
     "/v1/subscribers/{id}",
     "/v1/subscribers/{id}/tags",
+    "/v1/subscribers/{id}/categories",
     "/v1/suppressions/{email}",
   ]);
 });

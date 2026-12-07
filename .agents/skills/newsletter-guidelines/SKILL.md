@@ -111,7 +111,9 @@ what to do instead.
   per run (`tests/setup/mongo.ts`). It is the `-core` package on purpose:
   the full one downloads in an install script, which pnpm refuses. A test
   file calls `useApi()` (`tests/integration/api.ts`) and gets the API on
-  an empty database for each test.
+  an empty database for each test, with only the category `newsletter`
+  defined: adding a subscriber needs a category that exists, so post
+  `newsletter(email)` from the same file.
 - **A value from a request in an aggregation pipeline goes in
   `$literal`.** Without it, MongoDB reads a string that starts with `$`
   as the name of a field: a tag named `$email` would become the

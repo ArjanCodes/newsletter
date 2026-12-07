@@ -6,6 +6,7 @@ import {
   type ObjectId,
 } from "mongodb";
 import type { Scope } from "../domain/api-key.ts";
+import type { Category } from "../domain/category.ts";
 import type { SubscriberStatus } from "../domain/subscriber.ts";
 import type { Suppression } from "../domain/suppression.ts";
 
@@ -16,9 +17,13 @@ interface SubscriberDoc {
   status: SubscriberStatus;
   /** Sorted, each once. */
   tags: string[];
+  /** The slugs of the categories they get. Sorted, each once. */
+  categories: string[];
   fields: Record<string, string>;
   consent: { source: string };
   created_at: Date;
+  /** When MongoDB erases them: set while they are unsubscribed. */
+  erase_at?: Date;
 }
 
 /**
@@ -28,8 +33,19 @@ interface SubscriberDoc {
 interface ConsentLogDoc {
   _id: ObjectId;
   subscriber_id: ObjectId;
-  action: "subscribe" | "confirm" | "unsubscribe" | "resubscribe" | "erase";
+  action:
+    | "subscribe"
+    | "confirm"
+    | "unsubscribe"
+    | "resubscribe"
+    | "join"
+    | "leave"
+    | "erase";
   at: Date;
+  /** What was agreed to (subscribe), or joined or left. */
+  categories?: string[];
+  /** When the subscriber will be erased (unsubscribe). */
+  erase_at?: Date;
   meta: Record<string, string>;
 }
 
@@ -38,6 +54,11 @@ interface SuppressionDoc {
   _id: string;
   reason: Suppression["reason"];
   at: Date;
+}
+
+interface CategoryDoc extends Omit<Category, "slug"> {
+  /** The slug. */
+  _id: string;
 }
 
 interface ApiKeyDoc {
@@ -56,6 +77,7 @@ export function collections(db: Db) {
     subscribers: db.collection<SubscriberDoc>("subscribers"),
     consentLog: db.collection<ConsentLogDoc>("consent_log"),
     suppressions: db.collection<SuppressionDoc>("suppressions"),
+    categories: db.collection<CategoryDoc>("categories"),
     apiKeys: db.collection<ApiKeyDoc>("api_keys"),
   };
 }
@@ -66,6 +88,10 @@ export async function ensureIndexes(db: Db): Promise<void> {
     subscribers.createIndexes([
       { key: { email: 1 }, unique: true },
       { key: { status: 1, tags: 1 } },
+      { key: { status: 1, categories: 1 } },
+      // Erases unsubscribers once their retention ends. A plain delete: no
+      // suppression, so they can sign up again with a new consent.
+      { key: { erase_at: 1 }, expireAfterSeconds: 0 },
     ]),
     consentLog.createIndexes([{ key: { subscriber_id: 1, at: 1 } }]),
     apiKeys.createIndexes([{ key: { name: 1 }, unique: true }]),

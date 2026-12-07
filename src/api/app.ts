@@ -1,10 +1,17 @@
 import { HTTPException } from "hono/http-exception";
 import type { Db } from "mongodb";
-import { Refusal } from "../domain/refusal.ts";
+import { Refusal, type RefusalCode } from "../domain/refusal.ts";
 import { apiKeyAuth } from "./auth.ts";
+import { categoryRoutes } from "./categories.ts";
 import { type Api, createApi } from "./openapi.ts";
 import { subscriberRoutes } from "./subscribers.ts";
 import { suppressionRoutes } from "./suppressions.ts";
+
+/** A refusal that isn't listed is a conflict with what is there: a 409. */
+const refusalStatus: Partial<Record<RefusalCode, 400 | 404>> = {
+  not_found: 404,
+  unknown_category: 400,
+};
 
 export function createApp(database: () => Promise<Db>): Api {
   const app = createApi();
@@ -21,6 +28,7 @@ export function createApp(database: () => Promise<Db>): Api {
   });
 
   app.use("/v1/*", apiKeyAuth(database));
+  categoryRoutes(app);
   subscriberRoutes(app);
   suppressionRoutes(app);
 
@@ -39,7 +47,7 @@ export function createApp(database: () => Promise<Db>): Api {
   );
   app.onError((error, c) => {
     if (error instanceof Refusal) {
-      const status = error.code === "not_found" ? 404 : 409;
+      const status = refusalStatus[error.code] ?? 409;
       return c.json({ error: error.code, message: error.message }, status);
     }
     // A body that isn't JSON, or isn't sent as JSON.

@@ -9,7 +9,8 @@ production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
 left of step 1 waits for its moment or for the maintainer (budgets,
 higher sending limits, DMARC reports). Step 2 has started: the API has
-subscribers, behind API keys. Next are the categories.
+subscribers and the categories of email, behind API keys. Next are the
+forms.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -65,17 +66,16 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 - [x] **Subscribers,** with the consent log and the suppression list,
       behind API keys with scopes. (#12, #13)
-- [ ] **Categories:** the kinds of email the list gets, defined by the
-      maintainer: at the start the newsletter, marketing emails and
-      product emails. Every broadcast and sequence belongs to a category
-      and skips the people who left it. An email's unsubscribe link, and
-      the one-click unsubscribe of a mail client, leave that category
-      only. A second link, "Manage your preferences", opens a page where
-      each category can be turned on or off, with one button to
-      unsubscribe from everything.
+- [x] **Categories** of email, and each subscriber's choice of them, in
+      the consent log; unsubscribers erased after 12 months. (#15)
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
-      unsubscribe pages with signed links. A message below each form says
+      unsubscribe pages with signed links. An email's unsubscribe link,
+      and the one-click unsubscribe of a mail client, leave the category
+      the email belongs to only. A second link, "Manage your
+      preferences", opens a page where each category can be turned on or
+      off, with one button to unsubscribe from everything and one to
+      delete my data. A message below each form says
       which categories of email it brings: signing up for the newsletter
       or for a lead magnet brings the newsletter and marketing emails.
       That text is kept in the consent record.
@@ -96,6 +96,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **Preview, test send, schedule and cancel.**
 - [ ] **Sending to the list:** the start of a broadcast, the queue, and the
       sender held under the SES sending rate, with nobody emailed twice.
+      A broadcast belongs to a category and goes only to the active
+      subscribers who get it.
 - [ ] **Events:** deliveries, bounces, complaints, opens and clicks from
       SES, the suppression list kept up to date, statistics per issue and
       per link, and clicks by scanners left out.
@@ -119,7 +121,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 ## 5. Sequences and automations
 
 - [ ] **Sequences:** steps with delays, enrolling, the every-minute tick,
-      sending hours, and leaving on a tag or an unsubscribe.
+      sending hours, and leaving on a tag or an unsubscribe. A sequence
+      belongs to a category, and someone who leaves it leaves the
+      sequence.
 - [ ] **Automations:** a tag added, a form submitted or an event from
       outside starts a sequence or adds a tag.
 - [ ] **Events from outside:** purchases from Stripe and the course

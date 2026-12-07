@@ -3,7 +3,8 @@ export type RefusalCode =
   | "already_subscribed"
   | "suppressed"
   | "is_subscriber"
-  | "name_taken";
+  | "name_taken"
+  | "unknown_category";
 
 /** A request the rules of the list don't allow. The message is for the caller. */
 export class Refusal extends Error {

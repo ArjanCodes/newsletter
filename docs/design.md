@@ -10,7 +10,8 @@ deployment, later
 
 This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
-subscribers, the consent log and the suppression list behind API keys.
+subscribers, the consent log, the suppression list and the categories of
+email behind API keys.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
@@ -112,12 +113,13 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 | Collection | Key fields | Indexes |
 |---|---|---|
-| `subscribers` | `email` (lowercased), `status` (pending / active / unsubscribed / bounced / complained), `tags[]`, `fields{}`, `consent{source, form_id, ip, user_agent, confirmed_at, text_shown}`, `created_at`, `last_engaged_at` | unique `email`; `{status, tags}` |
-| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe, erase), `at`, `meta` (who or what made the change, never personal data) | `{subscriber_id, at}` |
+| `subscribers` | `email` (lowercased), `status` (pending / active / unsubscribed / bounced / complained), `tags[]`, `categories[]` (the slugs of the categories they get), `fields{}`, `consent{source, form_id, ip, user_agent, confirmed_at, text_shown}`, `created_at`, `last_engaged_at`, `erase_at` (while unsubscribed) | unique `email`; `{status, tags}`; `{status, categories}`; TTL on `erase_at` |
+| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe, join, leave, erase), `at`, `categories[]` (agreed to, joined or left), `erase_at` (unsubscribe), `meta` (who or what made the change, never personal data) | `{subscriber_id, at}` |
+| `categories` | `_id` (the slug, for example `newsletter`), `name`, `description` | |
 | `suppressions` | `_id` (the SHA-256 of the address: the address itself isn't kept), `reason`, `at`. Covers addresses that aren't subscribers too. | |
 | `forms` | `slug`, `tags_to_add[]`, `sequence_to_enroll`, `redirect_urls`, `double_opt_in` | unique `slug` |
-| `broadcasts` | `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
-| `sequences` | `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
+| `broadcasts` | `category`, `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
+| `sequences` | `category`, `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
 | `enrollments` | `subscriber_id`, `sequence_id`, `step`, `next_step_at`, `status` | unique `{subscriber_id, sequence_id}`; `{status, next_step_at}` |
 | `automations` | `trigger{type: tag_added / form_submitted / event, value}`, `actions[]` | |
 | `sends` | `kind` (broadcast/sequence/transactional), `ref_id`, `step`, `subscriber_id`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
@@ -127,6 +129,8 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with `$inc`), so raw events can expire.
 
+- **Categories are the kinds of email** (the newsletter, marketing emails, product emails), defined by the maintainer. Every broadcast and sequence belongs to one, and goes only to the active subscribers who get it. Someone is added with the categories they agreed to, at least one, and joining or leaving one is a change of consent. The status is the switch for everything: unsubscribing from everything sets it to `unsubscribed` and leaves the categories as they were, for when the person comes back.
+- **Unsubscribers are erased after 12 months.** Unsubscribing sets `erase_at`, which the unsubscribe entry in the consent log records too, and subscribing again clears it. A TTL index on `erase_at` lets MongoDB delete the subscriber when it passes. That is a plain delete: the address doesn't go on the suppression list, so the person can sign up again with a new consent, and those who bounced or complained are on that list already.
 - **A change of consent and its log entry are one transaction:** adding someone, a change of status and an erasure are written together with their entry in `consent_log`, or not at all.
 - **The functions create the indexes,** when an instance starts. The health check waits for them, so a deploy whose indexes can't be made fails at its health check, before production.
 
@@ -163,7 +167,8 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 **REST** (`/v1`, bearer API key)
 
-- Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `GET /subscribers/{id}/activity`
+- Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `POST /subscribers/{id}/categories` (join and leave), `GET /subscribers/{id}/activity`
+- Categories: `GET /categories`, `PUT /categories/{slug}` to add one or change its name and description
 - Suppressions: `GET/PUT/DELETE /suppressions/{email}`, to check, add and lift one address. Someone on the list can't be added as a subscriber.
 - Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
 - Sequences: CRUD, `POST /sequences/{id}/enroll`, `/unenroll`
@@ -209,7 +214,7 @@ newsletter/
 - **Alarms** (SNS → email): SES bounce rate > 2%, complaint rate > 0.08%, DLQ not empty, Lambda errors, broadcast stuck in `sending` > 1 h, budget thresholds.
 - **Logs**: structured JSON (Powertools for AWS Lambda), 30-day retention, never log email bodies.
 - **Backups**: Atlas backups as far as the tier offers them, plus a nightly `mongodump` of the `newsletter` database to S3 if the tier has none. The consent log is append-only.
-- **GDPR**: `DELETE /subscribers/{id}` erases personal data, keeps a hashed email in suppressions so the person isn't re-imported, and logs the erasure. Document processors: AWS (SES), MongoDB, Cloudflare.
+- **GDPR**: unsubscribers are erased 12 months after they unsubscribe. "Delete my data" on the preferences page, and `DELETE /subscribers/{id}`, erase personal data right away; that keeps a hashed email in suppressions so the person isn't re-imported, and logs the erasure. Document processors: AWS (SES), MongoDB, Cloudflare.
 - **No access log on the API.** Some paths and queries hold a subscriber's address (`/suppressions/{email}`, `/subscribers?email=`), and the function logs no requests either.
 
 ### Estimated monthly cost (prod)
