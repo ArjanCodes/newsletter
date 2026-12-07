@@ -7,10 +7,9 @@ an item that has one shows its number.
 Where we are (2026-12-07): the scaffold is built, in a development and a
 production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
-left of step 1 waits for its moment or for the maintainer (budgets, the
-Atlas user for production, higher sending limits, DMARC reports). Step 2
-has started: the API has subscribers, behind API keys. Next are the
-categories.
+left of step 1 waits for its moment or for the maintainer (budgets,
+higher sending limits, DMARC reports). Step 2 has started: the API has
+subscribers, behind API keys. Next are the categories.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -40,11 +39,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       PDF by email.
 - [x] **The first deploy:** `cdk bootstrap`, the access stack, the
       deploy's secrets on GitHub and the development stage. (#7)
-- [ ] **Atlas** (maintainer): a database user for the role of
-      production's function, which signs in through AWS IAM
-      ([design.md](design.md#network-and-access-lowest-cost-setup)). The
-      role exists once `main` has deployed. Done: the cluster's host name
-      in Parameter Store, and the user for development.
+- [x] **Atlas:** the cluster's host name in Parameter Store, and a
+      database user for each stage's function role.
 - [ ] **SES:**
   - [x] **The domain as an identity,** with DKIM and the bounce address
         on `mail.`. (#9)
