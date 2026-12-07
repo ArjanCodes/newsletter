@@ -80,7 +80,23 @@ stacks of the system.
 - **The database** is the Atlas cluster whose host name is in Parameter
   Store. Each function signs in with its own role, which is a database
   user in Atlas: a new function needs a new database user, made by the
-  maintainer, before it can reach the database.
+  maintainer, before it can reach the database. The `keys` function is
+  the exception: it takes the web function's role.
+- **API keys are made by invoking the `keys` function,** whose name is
+  the output `KeysFunctionName` of the stage's `api` stack:
+
+  ```sh
+  aws lambda invoke --profile <name> --function-name <KeysFunctionName> \
+    --cli-binary-format raw-in-base64-out \
+    --payload '{"action":"create","name":"my-agent","scopes":["read","write"]}' \
+    /dev/stdout
+  ```
+
+  The answer holds the key, once: only its hash is stored. The other
+  payloads are `{"action":"list"}` and `{"action":"revoke","name":"…"}`.
+  Make keys for the development stage only; production's are the
+  maintainer's to make. Never put a key in the repo, an issue, a PR or a
+  log.
 
 ## AWS's rules
 

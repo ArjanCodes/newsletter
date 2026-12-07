@@ -8,10 +8,10 @@ is on Google Cloud for now and moves to AWS, into the Region of the
 deployment, later
 ([decisions.md](decisions.md#2026-12-07-the-existing-atlas-cluster-for-now-on-google-cloud)).
 
-This is the design as planned on 2026-12-05. Built so far is the scaffold:
-the infrastructure app with its two stages, the API with a health check
-that reaches the database, CI and the deploy. Change this file in the PR
-that changes how something works. The order of the
+This is the design as planned on 2026-12-05. Built so far: the
+infrastructure app with its two stages, CI and the deploy, and an API with
+subscribers, the consent log and the suppression list behind API keys.
+Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
 
@@ -105,14 +105,16 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
 - **One AWS account, two stages.** `dev` and `prod` share the account, and with it the sending domain and the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
+  - **Each scope stands alone.** Under `/v1`, reading (`GET`) needs `read` and every other method needs `write`; `write` doesn't include `read`, so a key for a checkout can add people without being able to read the list. The rule is applied to the whole of `/v1` in one place, so a new route is never open by mistake.
+  - **Keys are not made over HTTP.** A second function, `keys`, makes, lists and revokes them. Nothing routes to it: it is invoked with AWS credentials. It answers with a new key once, and stores only the hash. It runs with the web function's role, so it needs no database user of its own.
 
 ## Data model (MongoDB)
 
 | Collection | Key fields | Indexes |
 |---|---|---|
 | `subscribers` | `email` (lowercased), `status` (pending / active / unsubscribed / bounced / complained), `tags[]`, `fields{}`, `consent{source, form_id, ip, user_agent, confirmed_at, text_shown}`, `created_at`, `last_engaged_at` | unique `email`; `{status, tags}` |
-| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe), `at`, `meta` | `{subscriber_id, at}` |
-| `suppressions` | `email`, `reason`, `at`. Covers addresses that aren't subscribers too. | unique `email` |
+| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe, erase), `at`, `meta` (who or what made the change, never personal data) | `{subscriber_id, at}` |
+| `suppressions` | `_id` (the SHA-256 of the address: the address itself isn't kept), `reason`, `at`. Covers addresses that aren't subscribers too. | |
 | `forms` | `slug`, `tags_to_add[]`, `sequence_to_enroll`, `redirect_urls`, `double_opt_in` | unique `slug` |
 | `broadcasts` | `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
 | `sequences` | `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
@@ -121,9 +123,12 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | `sends` | `kind` (broadcast/sequence/transactional), `ref_id`, `step`, `subscriber_id`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
 | `events` | `ses_message_id`, `send_id`, `type`, `link_url`, `at`, `bot_suspected` | `{send_id}`; TTL on `at` (e.g. 13 months) |
 | `assets` | `sha256`, `url`, `width`, `height`, `alt` | unique `sha256` |
-| `api_keys` | `hash`, `name`, `scopes[]`, `last_used_at` | unique `hash` |
+| `api_keys` | `_id` (the SHA-256 of the key), `name`, `scopes[]`, `created_at`, `last_used_at` | unique `name` |
 
 Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with `$inc`), so raw events can expire.
+
+- **A change of consent and its log entry are one transaction:** adding someone, a change of status and an erasure are written together with their entry in `consent_log`, or not at all.
+- **The functions create the indexes,** when an instance starts. The health check waits for them, so a deploy whose indexes can't be made fails at its health check, before production.
 
 ## Key flows
 
@@ -159,10 +164,14 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 **REST** (`/v1`, bearer API key)
 
 - Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `GET /subscribers/{id}/activity`
+- Suppressions: `GET/PUT/DELETE /suppressions/{email}`, to check, add and lift one address. Someone on the list can't be added as a subscriber.
 - Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
 - Sequences: CRUD, `POST /sequences/{id}/enroll`, `/unenroll`
-- Forms, automations, assets (`POST /assets` multipart → resized, hashed, public URL), api-keys, `POST /events`
+- Forms, automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
 - `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
+- `GET /openapi.json`: the OpenAPI document, made from the same zod schemas that check the requests
+
+An answer that isn't a success is JSON with `error` (a code, for example `suppressed`) and `message`.
 
 **Public** (no auth): `POST /public/subscribe/{form}`, `GET /public/confirm`, `GET|POST /public/u/{token}`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
 
@@ -184,10 +193,11 @@ newsletter/
     domain/              models (zod), audience resolution, rendering
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
     repo/                Mongo access, indexes, migrations
+    api/                 the Hono app: the routes under /v1 and the sign-in with API keys
     adapters/            ses.ts (EmailSender interface), scheduler.ts, cloudflare.ts, turnstile.ts
-    entrypoints/         web.ts (Hono + MCP), start-broadcast.ts, sender.ts, tick.ts, events.ts
+    entrypoints/         web.ts (the Hono app + MCP), keys.ts (API keys), start-broadcast.ts, sender.ts, tick.ts, events.ts
     templates/           email layout, confirm/unsubscribe pages
-  tests/                 unit (no AWS), integration (mongodb-memory-server + aws-sdk-client-mock)
+  tests/                 unit (no database), integration (a real MongoDB from mongodb-memory-server; aws-sdk-client-mock for AWS)
   scripts/               kajabi-import.ts
   .github/workflows/     ci.yml (the checks and a synth on every PR), deploy.yml (OIDC; deploys main to dev, then to prod)
 ```
@@ -200,6 +210,7 @@ newsletter/
 - **Logs**: structured JSON (Powertools for AWS Lambda), 30-day retention, never log email bodies.
 - **Backups**: Atlas backups as far as the tier offers them, plus a nightly `mongodump` of the `newsletter` database to S3 if the tier has none. The consent log is append-only.
 - **GDPR**: `DELETE /subscribers/{id}` erases personal data, keeps a hashed email in suppressions so the person isn't re-imported, and logs the erasure. Document processors: AWS (SES), MongoDB, Cloudflare.
+- **No access log on the API.** Some paths and queries hold a subscriber's address (`/suppressions/{email}`, `/subscribers?email=`), and the function logs no requests either.
 
 ### Estimated monthly cost (prod)
 
