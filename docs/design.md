@@ -130,8 +130,8 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 **Subscribe (form)**
 `POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token → `GET /public/confirm?t=…` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence).
 
-**Unsubscribe**
-Every email has a signed link (`/public/u/{token}`, shows a confirm page) and headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. A POST to that URL unsubscribes immediately with no page. Both write to the consent log.
+**Unsubscribe and preferences**
+Every email has two signed links. The unsubscribe link (`/public/u/{token}`, shows a confirm page) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://…/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
 
 **Broadcast**
 1. Draft through API/MCP, render a preview, send a test to yourself.

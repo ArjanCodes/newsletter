@@ -27,7 +27,15 @@ There are at least three categories at the start:
 
 Categories are data, not code, so the maintainer can add one later.
 
-Two questions about it went to "Still to decide" in the roadmap.
+Every email gets two links:
+
+- **Unsubscribe** leaves the category the email belongs to, and nothing
+  else. The one-click unsubscribe of a mail client does the same.
+- **Manage your preferences** opens a page where each category can be
+  turned on or off, with one button to unsubscribe from everything.
+
+One question about it went to "Still to decide" in the roadmap: which
+categories someone is in when they join.
 
 ## 2026-12-07: Newsletters come from arjancodes.com
 

@@ -27,9 +27,7 @@ entry in [decisions.md](decisions.md) and leaves this list.
   address before the @ that newsletters come from, and the subdomains for
   images (`cdn.`), tracked links (`links.`) and the API.
 - **Categories** (before step 2's categories): which categories someone
-  is in when they join through a form, a purchase or the import, and what
-  the one-click unsubscribe in a mail client does: leave the email's
-  category, or leave everything.
+  is in when they join through a form, a purchase or the import.
 - **Open tracking** (before step 3's events): proposed is clicks per
   person and opens as totals only, which avoids most of the EU privacy
   question.
@@ -74,10 +72,12 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       consent log and the suppression list, behind API keys with scopes.
 - [ ] **Categories:** the kinds of email the list gets, defined by the
       maintainer: at the start the newsletter, marketing emails and
-      product emails. Someone can unsubscribe from one category and stay on
-      the rest: the unsubscribe page lists them, next to leaving
-      everything. Every broadcast and sequence belongs to a category and
-      skips the people who left it.
+      product emails. Every broadcast and sequence belongs to a category
+      and skips the people who left it. An email's unsubscribe link, and
+      the one-click unsubscribe of a mail client, leave that category
+      only. A second link, "Manage your preferences", opens a page where
+      each category can be turned on or off, with one button to
+      unsubscribe from everything.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links.
