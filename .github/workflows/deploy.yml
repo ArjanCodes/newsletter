@@ -45,8 +45,8 @@ jobs:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
           mask-aws-account-id: true
-      - name: Deploy the access stack and the development stage
-        run: pnpm exec cdk deploy access "dev/*" --require-approval never --outputs-file dev.json 2>&1 | sed -E "$HIDE_OUTPUTS"
+      - name: Deploy the account's stacks and the development stage
+        run: pnpm exec cdk deploy access email "dev/*" --require-approval never --outputs-file dev.json 2>&1 | sed -E "$HIDE_OUTPUTS"
       - name: Check that the development stage answers
         run: curl --fail --silent --show-error --retry 3 --max-time 20 "$(jq -r '."newsletter-dev-api".ApiUrl' dev.json)health"
       - name: Deploy the production stage
