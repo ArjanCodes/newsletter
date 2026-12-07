@@ -4,10 +4,12 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-05): nothing is built. The repo has the design, this
-roadmap and the working guidelines. Next is step 1, which starts with what
-only the maintainer can do (the request for SES production access) and
-with the questions under "Still to decide".
+Where we are (2026-12-07): the scaffold is built. It is an empty system
+with a health check, in a development and a production stage, with CI and
+a deploy of `main`. The development stage is deployed and reaches the
+database. Next in step 1 is what only the maintainer can do (the Atlas
+user for production, the request for SES production access) and the
+questions under "Still to decide".
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -20,10 +22,6 @@ and 6 don't depend on step 5 and can move.
 Each of these holds up the step it names. When one is decided it gets an
 entry in [decisions.md](decisions.md) and leaves this list.
 
-- **The Atlas cluster** (before step 1's infrastructure): which AWS region
-  and tier is it, and do other apps share it? Everything is deployed in
-  the cluster's region. If it's on Google Cloud, the newsletter gets a
-  small cluster of its own on AWS.
 - **Domains** (before step 1's SES setup): the address newsletters come
   from, and the subdomains for the bounce address (`mail.`), images
   (`cdn.`), tracked links (`links.`) and the API.
@@ -40,26 +38,22 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [x] **Repository, skills and roadmap.**
 - [ ] **Budgets** (maintainer): budgets with email alerts, and invoices as
       PDF by email.
-- [ ] **Atlas:** the `newsletter` database, and database users for the
-      Lambda roles that sign in through AWS IAM
-      ([design.md](design.md#network-and-access-lowest-cost-setup)).
+- [x] **The first deploy:** `cdk bootstrap`, the access stack, the
+      deploy's secrets on GitHub and the development stage. (#7)
+- [ ] **Atlas** (maintainer): a database user for the role of
+      production's function, which signs in through AWS IAM
+      ([design.md](design.md#network-and-access-lowest-cost-setup)). The
+      role exists once `main` has deployed. Done: the cluster's host name
+      in Parameter Store, and the user for development.
 - [ ] **SES:** the domain verified, DKIM, a bounce address on a subdomain,
       a DMARC record (starting at `p=none` with reports), and a
       configuration set that reports events. **Ask for production access
       first** (maintainer): it can take days. Ask for a sending rate of
       about 50 a second.
-- [ ] **The Lambda runtime:** Node.js 26 on arm64 if AWS has taken it out
-      of preview. Otherwise Node.js 24 with a polyfill for `Temporal`, and
-      an issue to move to 26.
-- [ ] **Scaffold:** the infrastructure app with a development and a
-      production stage, the code package, tests, and CI that checks every
-      PR and deploys `main` (through GitHub's OIDC, with no stored AWS
-      keys). A read-only role for agents and the CLI. This PR also fills in
-      the checks and commands the skills leave open.
-- [ ] **The Node.js setup,** as part of the scaffold: ES modules, the
-      `tsconfig` for Node, TypeScript run by Node itself, and pnpm, Biome,
-      knip and Vitest behind one `verify` command
-      ([design.md](design.md#the-nodejs-setup)).
+- [x] **The Lambda runtime:** Node.js 26 on arm64. (#7)
+- [x] **Scaffold:** the infrastructure app with both stages, CI, the
+      deploy of `main` and the read-only role. (#7)
+- [x] **The Node.js setup.** (#7)
 
 ## 2. List and consent
 
@@ -123,6 +117,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 ## 7. Migration and cutover
 
+- [ ] **The Atlas cluster to AWS** (maintainer): tier M10 with full
+      backups, in the Region of the deployment. The new host name goes in
+      Parameter Store and a deploy picks it up.
 - [ ] **Inventory:** every automation and sequence Kajabi runs, each with
       what replaces it here.
 - [ ] **The final import** of subscribers, tags and consent dates. Someone

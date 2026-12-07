@@ -8,6 +8,38 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-07: The existing Atlas cluster for now, on Google Cloud
+
+The existing cluster runs on Google Cloud, in an EU region. For that case
+the roadmap proposed a small cluster on AWS just for the newsletter. The
+maintainer chose to start on the existing cluster instead and to move it
+once: when it goes to tier M10 with full backups, it also goes to AWS,
+into the Region of the deployment.
+
+What follows from it:
+
+- **The functions reach the database from another cloud,** over the
+  internet, with TLS and the sign-in with their AWS role. Atlas offers
+  that sign-in on every tier and checks the role with AWS itself, so it
+  doesn't matter where the cluster runs: the health check of the first
+  deploy reached the database this way, and no password is needed. A
+  query takes a little longer than it will from the same Region. The
+  data stays in the EU.
+- **The cluster's host name is a value in Parameter Store,** not in the
+  repo. The infrastructure reads it at every deploy, so the move is a new
+  value and a deploy
+  ([design.md](design.md#network-and-access-lowest-cost-setup)).
+- **Development and production each get their own database** on the
+  cluster.
+
+"The Atlas cluster" left "Still to decide", and the move became an item in
+step 7 of the roadmap.
+
+## 2026-12-07: Node.js 26 on Lambda, without a polyfill
+
+Lambda's Node.js 26 runtime left preview in November 2026. The functions
+run on it, on arm64, and `Temporal` needs no polyfill.
+
 ## 2026-12-05: One AWS account per business, no Organization
 
 The plan had an AWS Organization for ArjanCodes: a management account, a

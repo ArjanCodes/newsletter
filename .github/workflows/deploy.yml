@@ -1,0 +1,48 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time, and none cut off halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # for the sign-in to AWS through OIDC: no stored keys
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The role and the Region are secrets so that the logs of this public
+      # repository show neither, nor the account number.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Deploy the access stack and the development stage
+        run: pnpm exec cdk deploy access "dev/*" --require-approval never --outputs-file dev.json
+      - name: Check that the development stage answers
+        run: curl --fail --silent --show-error --retry 3 --max-time 20 "$(jq -r '."newsletter-dev-api".ApiUrl' dev.json)health"
+      - name: Deploy the production stage
+        run: pnpm exec cdk deploy "prod/*" --require-approval never --outputs-file prod.json
+      - name: Check that the production stage answers
+        run: curl --fail --silent --show-error --retry 3 --max-time 20 "$(jq -r '."newsletter-prod-api".ApiUrl' prod.json)health"

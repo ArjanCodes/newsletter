@@ -20,10 +20,12 @@ at the bottom of this file, unchanged.
   resources in another. So nothing in the design may need a second one: no
   Lambda@Edge, no replication between Regions, no multi-Region keys.
   CloudFront is global and is allowed.
-- **Not checked yet:** a CloudFront distribution with its own domain needs
-  its certificate in `us-east-1`. Find out whether the project allows that
-  before building the `cdn.` and `links.` domains, and write the answer
-  here.
+- **CloudFront certificates can't come from a stack.** A distribution with
+  its own domain needs its certificate in `us-east-1`. The project's
+  policies allow ACM and CloudFront there, but not CloudFormation (checked
+  on 2026-12-07), so the CDK can't deploy anything to `us-east-1`. The
+  certificates for the `cdn.` and `links.` domains are requested through
+  ACM itself, and the stack in the selected Region is given their ARNs.
 - **Use the maintainer's CLI profile.** The maintainer's machine has an AWS
   CLI profile for this project (`aws configure list-profiles`). Pass it
   with `--profile` on every command; the Region comes from it. Sign in with
@@ -45,6 +47,32 @@ at the bottom of this file, unchanged.
   maintainer about AWS Settings. The docs here keep saying "AWS account".
 - **Help level: medium,** chosen by the maintainer on 2026-12-07. What
   that means is under "Help level" in AWS's rules; don't ask again.
+
+## The infrastructure code
+
+The CDK app is in `infra/`, started by `cdk.json`. One `access` stack for
+the whole account (the deploy role for GitHub, the read-only role), and
+per stage (`dev`, `prod`) the stacks of the system.
+
+- **The account and the Region come from the credentials,** not from the
+  code. `pnpm synth` needs none.
+- **Compare before deploying:**
+  `pnpm exec cdk diff "dev/*" --profile <name>`.
+- **Production and the access stack deploy from `main` only,** through
+  `.github/workflows/deploy.yml`: development first, its health check,
+  then production. The development stage may be deployed by hand
+  (`pnpm exec cdk deploy "dev/*" --profile <name>`) when the maintainer
+  agrees.
+- **The deploy signs in through GitHub's OIDC.** The role it takes and the
+  Region are secrets of the repository (`AWS_DEPLOY_ROLE_ARN`,
+  `AWS_REGION`), so the public logs show neither.
+- **For looking, use the read-only role** when the machine has a CLI
+  profile for it (`aws configure list-profiles`): it can read everything
+  except what is encrypted or in a bucket, and change nothing.
+- **The database** is the Atlas cluster whose host name is in Parameter
+  Store. Each function signs in with its own role, which is a database
+  user in Atlas: a new function needs a new database user, made by the
+  maintainer, before it can reach the database.
 
 ## AWS's rules
 

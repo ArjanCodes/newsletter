@@ -22,8 +22,10 @@ git worktree; nobody edits the main checkout directly.
     whether the thread has one.
   - **Elsewhere:** `git fetch origin && git worktree add
     .claude/worktrees/<name> -b <branch> origin/main` (or `EnterWorktree`).
-- A new worktree has nothing installed. There is no code yet; the PR that
-  adds the scaffold says here what to install before building or testing.
+- A new worktree has no `node_modules`: run `pnpm install` before building
+  or testing. It needs Node.js 26 (`.node-version`) and pnpm, in the
+  version `packageManager` in `package.json` names. Where `pnpm` isn't on
+  the PATH, `npx pnpm@<that version>` in its place does the same.
 - **When the PR is merged**, clean up: leave the worktree, remove it (`git
   worktree remove <path>`, the path `t3_worktree_status` or `git worktree
   list` gives), delete the branch locally and on GitHub (`git branch -D
@@ -89,8 +91,21 @@ send reaches 40,000 of them.
 
 ## Gotchas
 
-None yet. Add them here as they turn up, a few lines each: what goes
-wrong, and what to do instead.
+Add them here as they turn up, a few lines each: what goes wrong, and
+what to do instead.
+
+- **Run the CDK through pnpm** (`pnpm synth`, `pnpm exec cdk …`). To
+  bundle a function the CDK calls `pnpm` itself, so `node_modules/.bin/cdk`
+  fails with `spawnSync pnpm ENOENT` on a machine without pnpm on the PATH.
+- **Imports name the file with `.ts`** (`./db.ts`, not `./db.js` or
+  `./db`). Node runs the TypeScript as it is. The type check accepts
+  `.js` too, and Node then can't find the file.
+- **`@aws-sdk/credential-providers` stays,** although nothing imports it.
+  The MongoDB driver loads it for the sign-in with the function's AWS
+  role, and that sign-in fails without it.
+- **Biome leaves Markdown alone** (`biome.json`). Its formatter would
+  rewrite the tables in the docs and AWS's rules in the `aws-project`
+  skill, which have to stay as AWS wrote them.
 
 ## Tracking work in GitHub issues
 
