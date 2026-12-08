@@ -23,9 +23,6 @@ and 6 don't depend on step 5 and can move.
 Each of these holds up the step it names. When one is decided it gets an
 entry in [decisions.md](decisions.md) and leaves this list.
 
-- **Open tracking** (before step 3's events): proposed is clicks per
-  person and opens as totals only, which avoids most of the EU privacy
-  question.
 - **A name for the product.** Can wait.
 
 ## 1. Foundations
@@ -83,6 +80,18 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       first). The development stage can send only to the mailbox simulator
       and the test addresses: in its role's permissions if SES can limit
       recipients there, otherwise in the code that calls SES.
+- [ ] **Transactional email:** the emails someone gets because of
+      something they did, not because they subscribed. The platform's own
+      (the confirmation email, and the ones that confirm a change of
+      preferences or an erasure) and those of other apps, through
+      `POST /v1/transactional` with a scope of its own: receipts, access
+      to a course, a sign-in link. They belong to no category, carry no
+      unsubscribe link, go out with their own SES configuration set, and
+      skip the addresses on the suppression list. They have no open or
+      click tracking. The calling app sends the subject, the
+      body, a label (`b2b-portal`) and a key that makes a retry send
+      nothing twice. Templates stored here, in Markdown, wait for step
+      3's rendering.
 - [ ] **Kajabi import script,** with a dry run and a report of the rows it
       skipped. Everyone imported gets the newsletter and marketing
       emails, and existing customers get product emails too.
@@ -100,7 +109,15 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       subscribers who get it.
 - [ ] **Events:** deliveries, bounces, complaints, opens and clicks from
       SES, the suppression list kept up to date, statistics per issue and
-      per link, and clicks by scanners left out.
+      per link, and clicks by scanners left out. Opens are counted as
+      totals only, never per person.
+- [ ] **Send statistics by label:** every email sent is counted, with
+      its deliveries, bounces, complaints, opens and clicks, per day and
+      per kind (broadcast, sequence, transactional), category and label.
+      A label is free text that a broadcast, a sequence or a transactional
+      call can carry (`b2b-portal`, `black-friday-2026`), so the numbers
+      can be split by app or campaign. The counts are kept after the raw
+      events expire, through the API and the MCP server.
 - [ ] **Tracked links on `links.arjancodes.com`,** over HTTPS.
 - [ ] **A trial send to 40,000** simulated recipients in the development
       stage.
@@ -112,9 +129,11 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [ ] **The MCP SDK:** version 2 with its Hono adapter if it is stable,
       otherwise version 1.
 - [ ] **The tools** over the same code as the API, their inputs from the
-      API's zod schemas, with the scopes
-      enforced and a confirmation before a send
-      ([design.md](design.md#api-and-mcp-surface)).
+      API's zod schemas, with the scopes enforced and a confirmation
+      before a send ([design.md](design.md#api-and-mcp-surface)).
+- [ ] **Transactional email and send statistics through MCP:** a tool
+      that sends a transactional email, with the `transactional` scope,
+      and one that reads the send statistics by label.
 - [ ] **Connected to Claude Code,** and one whole issue written, tested,
       scheduled and sent through MCP alone.
 

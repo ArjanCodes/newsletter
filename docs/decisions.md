@@ -8,6 +8,72 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-08: Send statistics by label
+
+The maintainer wants a record of how many emails the platform sends, and
+their opens and clicks, split by where they come from: the B2B portal,
+the newsletter, a campaign like Black Friday.
+
+- **A label, not a category.** Categories are what people can
+  unsubscribe from; an app or a campaign is not. A label is free text on
+  a broadcast, a sequence or a transactional call, one per email, so the
+  totals never count an email twice. A label needs no setting up first.
+- **Counters per day,** by kind, category and label, kept for as long as
+  the platform runs. They hold no personal data, so they can outlive the
+  raw events, which expire after 13 months.
+- **Opens and clicks for what is tracked:** broadcasts and sequences.
+  Transactional emails count without them.
+- **Opens as totals only,** as decided the same day (below).
+- **In step 3,** with the events that feed it. The transactional emails
+  of step 2 carry their label from the start, so their sends can be
+  counted when the counters arrive.
+
+## 2026-12-08: Opens are counted as totals only
+
+Opens are counted per issue and in the send statistics, but never per
+person: an open adds to the counters and nothing else, so no
+record says that someone opened an email. Clicks are kept per person, as
+proposed.
+
+- **Most of the EU privacy question goes away.** An open is read from a
+  pixel the email loads without the reader doing anything, so recording
+  it per person is what raises the question of consent. A click is
+  something the reader does, and it is what engagement is measured by:
+  `last_engaged_at`, and who gets the first sends while warming up.
+- **Opens are a rough number anyway.** Mail clients that load images in
+  advance, Apple's above all, open every email, so a total is all the
+  number can say.
+
+It was under "Still to decide" in the roadmap, before step 3's events,
+and leaves that list.
+
+## 2026-12-08: Transactional email, in step 2
+
+The platform sends emails that aren't marketing: the confirmation email,
+and the ones that confirm a change of preferences or an erasure. Other
+ArjanCodes apps need the same for their receipts, course access and
+sign-in links. Both are handled here, as transactional email, in step 2.
+
+- **In step 2,** next to sending single emails: they share the sender,
+  and the forms need the platform's own emails before anything else is
+  sent.
+- **Apart from the marketing emails.** A transactional email belongs to
+  no category, so leaving one can't stop it, and it carries no
+  unsubscribe link. It still skips the suppression list: an address that
+  bounced or complained gets nothing.
+- **No open or click tracking.** Their links arrive as written, which a
+  sign-in or access link has to. They still count in the send
+  statistics: sent, delivered, bounced and complained, by label.
+- **An MCP tool** sends one too, in step 4, with the same scope.
+- **A scope of its own** for the API, so a key that sends receipts can't
+  read the list or send a broadcast, and a key for the list can't send
+  transactional email.
+- **Their own SES configuration set,** so their bounces and complaints
+  are counted apart from the broadcasts', and a problem in one shows up
+  on its own.
+- **The calling app writes the email** for now: subject and body.
+  Templates stored here wait for step 3's rendering.
+
 ## 2026-12-07: The subscriber pages are on arjancodes.com
 
 The confirm, unsubscribe and preferences pages are pages of the website,
