@@ -1,0 +1,20 @@
+name: Shared skills
+
+# Copies the shared skills from the agent baseline once a day, and opens a
+# PR when they changed. The project skill and aws-project stay as they are.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    uses: ArjanCodes/agent-baseline/.github/workflows/sync-skills.yml@main
+    with:
+      skills: guidelines housekeeping architecture
+    permissions:
+      contents: write
+      pull-requests: write

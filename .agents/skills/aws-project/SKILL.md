@@ -13,7 +13,7 @@ at the bottom of this file, unchanged.
 ## What it means here
 
 - **This repo's guidelines come first.** Where AWS's rules and the
-  `newsletter-guidelines` skill disagree, the guidelines win: production
+  `guidelines` and `project` skills disagree, those win: production
   changes only through a merged PR, no sends to real addresses, nothing
   private in the public repo.
 - **One Region.** The project has one selected Region and can't create
