@@ -23,10 +23,12 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - One subscriber list (~40k) with tags, custom fields and a full consent record
 - Double opt-in forms, signed unsubscribe links and RFC 8058 one-click unsubscribe
 - Categories of email, defined by the maintainer, that people can unsubscribe from one at a time
+- Transactional email: the platform's own (confirmation, preferences, erasure) and that of other ArjanCodes apps, through the API
 - Broadcasts written in Markdown, with test sends, scheduled sending and cancel/pause
 - Sequences (drip emails) with enrollment triggered by tags, forms or inbound events
 - Bounce/complaint handling and a suppression list
-- Click tracking (and opens: see "Still to decide" in the roadmap), plus per-issue and per-link stats
+- Click tracking per person and opens as totals only, plus per-issue and per-link stats
+- A count of every email sent, with its deliveries, opens and clicks, split by kind, category and label (an app or a campaign)
 - Image assets on our own CDN domain
 - Public archive of sent issues for the Astro site, plus RSS
 - An MCP server so an agent can run the newsletter end to end
@@ -108,6 +110,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - **One AWS account, two stages.** `dev` and `prod` share the account, and with it the sending domain and the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
   - **Each scope stands alone.** Under `/v1`, reading (`GET`) needs `read` and every other method needs `write`; `write` doesn't include `read`, so a key for a checkout can add people without being able to read the list. The rule is applied to the whole of `/v1` in one place, so a new route is never open by mistake.
+  - **Transactional email has its own scope,** `transactional`, which `POST /v1/transactional` needs in place of `write`, and which opens nothing else: an app that sends receipts gets a key with that scope only.
   - **Keys are not made over HTTP.** A second function, `keys`, makes, lists and revokes them. Nothing routes to it: it is invoked with AWS credentials. It answers with a new key once, and stores only the hash. It runs with the web function's role, so it needs no database user of its own.
 
 ## Data model (MongoDB)
@@ -119,17 +122,19 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | `categories` | `_id` (the slug, for example `newsletter`), `name`, `description` | |
 | `suppressions` | `_id` (the SHA-256 of the address: the address itself isn't kept), `reason`, `at`. Covers addresses that aren't subscribers too. | |
 | `forms` | `slug`, `tags_to_add[]`, `sequence_to_enroll`, `redirect_urls`, `double_opt_in` | unique `slug` |
-| `broadcasts` | `category`, `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
-| `sequences` | `category`, `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
+| `broadcasts` | `category`, `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `label`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
+| `sequences` | `category`, `label`, `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
 | `enrollments` | `subscriber_id`, `sequence_id`, `step`, `next_step_at`, `status` | unique `{subscriber_id, sequence_id}`; `{status, next_step_at}` |
 | `automations` | `trigger{type: tag_added / form_submitted / event, value}`, `actions[]` | |
-| `sends` | `kind` (broadcast/sequence/transactional), `ref_id`, `step`, `subscriber_id`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
+| `sends` | `kind` (broadcast/sequence/transactional), `ref_id` (for a transactional email, the caller's idempotency key), `step`, `subscriber_id` (empty when the recipient isn't a subscriber), `to_hash` (the SHA-256 of the address, for transactional email), `category`, `label`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
+| `send_stats` | `_id{day, kind, category, label}`, `sent`, `delivered`, `bounced`, `complained`, `opened`, `clicked` | |
 | `events` | `ses_message_id`, `send_id`, `type`, `link_url`, `at`, `bot_suspected` | `{send_id}`; TTL on `at` (e.g. 13 months) |
 | `assets` | `sha256`, `url`, `width`, `height`, `alt` | unique `sha256` |
 | `api_keys` | `_id` (the SHA-256 of the key), `name`, `scopes[]`, `created_at`, `last_used_at` | unique `name` |
 
-Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with `$inc`), so raw events can expire.
+Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with `$inc`), so raw events can expire. The same Lambda counts every email in `send_stats` too, once per day, kind, category and label (`$inc` with an upsert), with the category and label taken from its `sends` doc. Those counters hold no personal data and never expire.
 
+- **A label says where an email comes from:** an app (`b2b-portal`) or a campaign (`black-friday-2026`). It is free text, one per email, set on a broadcast, a sequence or a transactional call, and needs no setting up. Unlike a category, nobody subscribes to it or leaves it.
 - **Categories are the kinds of email** (the newsletter, marketing emails, product emails), defined by the maintainer. Every broadcast and sequence belongs to one, and goes only to the active subscribers who get it. Someone is added with the categories they agreed to, at least one, and joining or leaving one is a change of consent. The status is the switch for everything: unsubscribing from everything sets it to `unsubscribed` and leaves the categories as they were, for when the person comes back.
 - **Unsubscribers are erased after 12 months.** Unsubscribing sets `erase_at`, which the unsubscribe entry in the consent log records too, and subscribing again clears it. A TTL index on `erase_at` lets MongoDB delete the subscriber when it passes. That is a plain delete: the address doesn't go on the suppression list, so the person can sign up again with a new consent, and those who bounced or complained are on that list already.
 - **A change of consent and its log entry are one transaction:** adding someone, a change of status and an erasure are written together with their entry in `consent_log`, or not at all.
@@ -145,6 +150,9 @@ The confirm, unsubscribe and preferences pages are on the website (arjancodes.co
 
 Every email has two signed links. The unsubscribe link (to the unsubscribe page on the website, which asks the API) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://newsletter.arjancodes.com/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL, which is on the API, leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
 
+**Transactional email**
+The emails someone gets because of something they did: the platform's own (the confirmation email, and the ones that confirm a change of preferences or an erasure) and those of other apps (receipts, course access, sign-in links). Another app calls `POST /v1/transactional {to, subject, html, text, reply_to?, label?, idempotency_key}` with a `transactional` key → the address is checked against the suppression list (`suppressed` if it's on it) → a `sends` doc with `kind: transactional`, unique on the key, so a retry sends nothing twice → SES, sent at once rather than through the queue. A transactional email belongs to no category: it carries no unsubscribe link and no `List-Unsubscribe` header, and goes out with its own SES configuration set, so its bounces and complaints are counted apart from the broadcasts'. It has no open or click tracking, so its links arrive as written, which a sign-in link needs. It still counts in the send statistics, by its label: sent, delivered, bounced and complained. The address itself isn't kept, only its hash. Templates stored here, in Markdown with variables, come after the renderer.
+
 **Broadcast**
 1. Draft through API/MCP, render a preview, send a test to yourself.
 2. `schedule(send_at)` → status `scheduled`, create the one-time EventBridge schedule.
@@ -159,7 +167,7 @@ The minute tick finds `enrollments` with `next_step_at <= now`, claims each one,
 `POST /v1/events {email, name: "purchased", props: {product: "…"}}` from Stripe or the course platform → matching `automations` → add tags, enroll in sequences. A purchase brings product emails and marketing emails, and the newsletter too if the buyer ticked the box for it at checkout.
 
 **SES events**
-Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats.
+Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats. An open is counted only, never kept per person: it writes no `events` doc and doesn't change the subscriber, so `last_engaged_at` comes from clicks. Every event also counts in `send_stats`.
 
 **Rendering**
 Single source: Markdown + a small set of shortcodes (button, image, divider). Two renderers:
@@ -176,7 +184,9 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 - Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
 - Sequences: CRUD, `POST /sequences/{id}/enroll`, `/unenroll`
 - Forms, automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
+- Transactional email: `POST /transactional`, with the `transactional` scope only
 - `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
+- `GET /stats/sends?from&to&group_by=label|category|kind`: sends, deliveries, bounces, complaints, opens and clicks from `send_stats`
 - `GET /openapi.json`: the OpenAPI document, made from the same zod schemas that check the requests
 
 An answer that isn't a success is JSON with `error` (a code, for example `suppressed`) and `message`.
@@ -188,7 +198,8 @@ An answer that isn't a success is JSON with `error` (a code, for example `suppre
 `search_subscribers`, `get_subscriber`, `add_subscriber`, `tag_subscribers`, `import_subscribers`,
 `list_broadcasts`, `create_broadcast`, `update_broadcast`, `preview_broadcast`, `send_test`, `schedule_broadcast` (needs `send` scope), `cancel_broadcast`, `publish_broadcast`,
 `list_sequences`, `create_sequence`, `enroll_in_sequence`,
-`upload_asset`, `get_broadcast_stats`, `get_list_stats`, `count_audience` (dry-run a tag filter before sending).
+`send_transactional` (needs the `transactional` scope),
+`upload_asset`, `get_broadcast_stats`, `get_list_stats`, `get_send_stats` (split by label, category or kind), `count_audience` (dry-run a tag filter before sending).
 
 `schedule_broadcast` returns the resolved audience size and asks for an explicit `confirm: true` on a second call, as a guard against an agent sending by accident.
 
