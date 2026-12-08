@@ -4,13 +4,13 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-07): the scaffold is built, in a development and a
+Where we are (2026-12-08): the scaffold is built, in a development and a
 production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
 left of step 1 waits for its moment or for the maintainer (budgets,
 higher sending limits, DMARC reports). Step 2 has started: the API has
-subscribers and the categories of email, behind API keys. Next are the
-forms.
+subscribers and the categories of email, behind API keys, and production
+answers on `newsletter.arjancodes.com`. Next are the forms.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -66,13 +66,7 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       behind API keys with scopes. (#12, #13)
 - [x] **Categories** of email, and each subscriber's choice of them, in
       the consent log; unsubscribers erased after 12 months. (#15)
-- [ ] **The API's domain:** `newsletter.arjancodes.com` for the
-      production stage, before the forms put it in links. The development
-      stage keeps API Gateway's own hostname. (#21)
-  - [ ] **The certificate and the custom domain,** in the production
-        stage.
-  - [ ] **Its DNS records** (maintainer): the certificate's validation
-        record during the first deploy, then the domain itself.
+- [x] **The API's domain:** `newsletter.arjancodes.com` in production. (#21, #22)
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links. The pages are on the website,
