@@ -7,6 +7,7 @@ import {
 } from "mongodb";
 import type { Scope } from "../domain/api-key.ts";
 import type { Category } from "../domain/category.ts";
+import type { Form } from "../domain/form.ts";
 import type { SubscriberStatus } from "../domain/subscriber.ts";
 import type { Suppression } from "../domain/suppression.ts";
 
@@ -35,7 +36,6 @@ interface ConsentLogDoc {
   subscriber_id: ObjectId;
   action:
     | "subscribe"
-    | "confirm"
     | "unsubscribe"
     | "resubscribe"
     | "join"
@@ -46,6 +46,8 @@ interface ConsentLogDoc {
   categories?: string[];
   /** When the subscriber will be erased (unsubscribe). */
   erase_at?: Date;
+  /** The consent text the person saw, for a signup through a form. */
+  text?: string;
   meta: Record<string, string>;
 }
 
@@ -59,6 +61,30 @@ interface SuppressionDoc {
 interface CategoryDoc extends Omit<Category, "slug"> {
   /** The slug. */
   _id: string;
+}
+
+interface FormDoc extends Omit<Form, "slug"> {
+  /** The slug. */
+  _id: string;
+}
+
+/**
+ * A signup through a form that waits for its confirmation. It holds what the
+ * form brought at the time, so the consent log records what the person saw.
+ * MongoDB deletes it when it expires.
+ */
+interface SignupDoc {
+  _id: ObjectId;
+  /** The SHA-256 of the token in the confirmation link. */
+  token: string;
+  /** Lowercased. */
+  email: string;
+  form: string;
+  categories: string[];
+  tags: string[];
+  text: string;
+  created_at: Date;
+  expires_at: Date;
 }
 
 interface ApiKeyDoc {
@@ -78,12 +104,14 @@ export function collections(db: Db) {
     consentLog: db.collection<ConsentLogDoc>("consent_log"),
     suppressions: db.collection<SuppressionDoc>("suppressions"),
     categories: db.collection<CategoryDoc>("categories"),
+    forms: db.collection<FormDoc>("forms"),
+    signups: db.collection<SignupDoc>("signups"),
     apiKeys: db.collection<ApiKeyDoc>("api_keys"),
   };
 }
 
 export async function ensureIndexes(db: Db): Promise<void> {
-  const { subscribers, consentLog, apiKeys } = collections(db);
+  const { subscribers, consentLog, signups, apiKeys } = collections(db);
   await Promise.all([
     subscribers.createIndexes([
       { key: { email: 1 }, unique: true },
@@ -94,6 +122,12 @@ export async function ensureIndexes(db: Db): Promise<void> {
       { key: { erase_at: 1 }, expireAfterSeconds: 0 },
     ]),
     consentLog.createIndexes([{ key: { subscriber_id: 1, at: 1 } }]),
+    signups.createIndexes([
+      { key: { token: 1 }, unique: true },
+      // One signup waits per address and form: a second one replaces it.
+      { key: { email: 1, form: 1 }, unique: true },
+      { key: { expires_at: 1 }, expireAfterSeconds: 0 },
+    ]),
     apiKeys.createIndexes([{ key: { name: 1 }, unique: true }]),
   ]);
 }
@@ -134,7 +168,7 @@ export async function database(): Promise<Db> {
   return db;
 }
 
-function requiredEnv(name: string): string {
+export function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Environment variable ${name} is not set`);
   return value;

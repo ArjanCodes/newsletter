@@ -105,10 +105,15 @@ test("the OpenAPI document lists the routes", async () => {
   expect(Object.keys(paths)).toEqual([
     "/v1/categories",
     "/v1/categories/{slug}",
+    "/v1/forms",
+    "/v1/forms/{slug}",
     "/v1/subscribers",
     "/v1/subscribers/{id}",
     "/v1/subscribers/{id}/tags",
     "/v1/subscribers/{id}/categories",
     "/v1/suppressions/{email}",
+    "/public/forms/{form}",
+    "/public/subscribe/{form}",
+    "/public/confirm",
   ]);
 });

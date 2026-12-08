@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type Db, MongoClient } from "mongodb";
 import { beforeEach, inject } from "vitest";
+import type { Email } from "../../src/adapters/email.ts";
 import { createApp } from "../../src/api/app.ts";
 import type { Scope } from "../../src/domain/api-key.ts";
 import { ensureIndexes } from "../../src/repo/db.ts";
@@ -15,16 +16,25 @@ export const newsletter = (email: string) => ({
   categories: ["newsletter"],
 });
 
+/** The website the API is configured with in the tests. */
+export const site = "https://site.example";
+
+/** The answer of the bot check that passes in the tests. */
+export const human = "human";
+
 /**
  * The API on an empty database of its own, for each test of the file,
- * with only the category "newsletter" defined.
+ * with only the category "newsletter" defined. The emails it sends are kept
+ * in `sent`, and the bot check passes for the token `human` only.
  * `as` makes a key with the given scopes and gives the way to call the API
  * with it.
  */
 export function useApi() {
   let db: Db;
+  const sent: Email[] = [];
 
   beforeEach(async () => {
+    sent.length = 0;
     const client = new MongoClient(inject("mongoUri"));
     db = client.db(`test_${randomUUID().replaceAll("-", "")}`);
     await ensureIndexes(db);
@@ -38,11 +48,22 @@ export function useApi() {
     };
   });
 
-  function call(key?: string): Call {
+  const app = () =>
+    createApp({
+      database: async () => db,
+      send: async (email) => {
+        sent.push(email);
+      },
+      isHuman: async (token) => token === human,
+      site,
+    });
+
+  function call(key?: string, headers: Record<string, string> = {}): Call {
     return async (method, path, body) =>
-      createApp(async () => db).request(path, {
+      app().request(path, {
         method,
         headers: {
+          ...headers,
           ...(key && { Authorization: `Bearer ${key}` }),
           ...(body !== undefined && { "Content-Type": "application/json" }),
         },
@@ -52,6 +73,8 @@ export function useApi() {
 
   return {
     db: () => db,
+    app,
+    sent,
     call,
     async as(...scopes: Scope[]): Promise<Call> {
       const name = `test-${scopes.join("-")}`;

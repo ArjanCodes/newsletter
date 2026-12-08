@@ -64,7 +64,7 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [x] **Categories** of email, and each subscriber's choice of them, in
       the consent log; unsubscribers erased after 12 months. (#15)
 - [x] **The API's domain:** `newsletter.arjancodes.com` in production. (#21, #22)
-- [ ] **Forms** with double opt-in: the public subscribe address, the
+- [ ] **Forms** with double opt-in (#25): the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links. The pages are on the website,
       built in its repository, and call the API. An email's unsubscribe link,

@@ -4,7 +4,9 @@ export type RefusalCode =
   | "suppressed"
   | "is_subscriber"
   | "name_taken"
-  | "unknown_category";
+  | "unknown_category"
+  | "not_human"
+  | "invalid_link";
 
 /** A request the rules of the list don't allow. The message is for the caller. */
 export class Refusal extends Error {

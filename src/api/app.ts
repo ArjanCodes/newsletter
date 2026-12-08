@@ -1,9 +1,13 @@
 import { HTTPException } from "hono/http-exception";
 import type { Db } from "mongodb";
+import type { EmailSender } from "../adapters/email.ts";
+import type { HumanCheck } from "../adapters/turnstile.ts";
 import { Refusal, type RefusalCode } from "../domain/refusal.ts";
 import { apiKeyAuth } from "./auth.ts";
 import { categoryRoutes } from "./categories.ts";
+import { formRoutes } from "./forms.ts";
 import { type Api, createApi } from "./openapi.ts";
+import { publicRoutes } from "./public.ts";
 import { subscriberRoutes } from "./subscribers.ts";
 import { suppressionRoutes } from "./suppressions.ts";
 
@@ -11,9 +15,24 @@ import { suppressionRoutes } from "./suppressions.ts";
 const refusalStatus: Partial<Record<RefusalCode, 400 | 404>> = {
   not_found: 404,
   unknown_category: 400,
+  not_human: 400,
+  invalid_link: 400,
 };
 
-export function createApp(database: () => Promise<Db>): Api {
+/** What the API works with, passed in so the tests can put in their own. */
+export interface Services {
+  database: () => Promise<Db>;
+  send: EmailSender;
+  isHuman: HumanCheck;
+  /**
+   * The website, for example https://arjancodes.com: the subscriber pages are
+   * on it, and only its pages may call /public from a browser.
+   */
+  site: string;
+}
+
+export function createApp(services: Services): Api {
+  const { database } = services;
   const app = createApi();
 
   // The API serves no pages: someone who opens its domain lands on the site.
@@ -32,8 +51,10 @@ export function createApp(database: () => Promise<Db>): Api {
 
   app.use("/v1/*", apiKeyAuth(database));
   categoryRoutes(app);
+  formRoutes(app);
   subscriberRoutes(app);
   suppressionRoutes(app);
+  publicRoutes(app, services);
 
   app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
     type: "http",

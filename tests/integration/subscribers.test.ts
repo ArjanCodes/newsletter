@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { createApp } from "../../src/api/app.ts";
 import { collections } from "../../src/repo/db.ts";
 import { createApiKey } from "../../src/services/api-keys.ts";
 import { newsletter, useApi } from "./api.ts";
@@ -87,7 +86,7 @@ test("a body that isn't JSON is refused, not an error on our side", async () => 
     scopes: ["write"],
   });
   const post = (contentType: string) =>
-    createApp(async () => api.db()).request("/v1/subscribers", {
+    api.app().request("/v1/subscribers", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": contentType },
       body: "{not json",
@@ -233,7 +232,9 @@ test("removing a subscriber erases their data and keeps the address from being a
   const db = api.db();
   for (const { name } of await db.listCollections().toArray()) {
     const left = JSON.stringify(await db.collection(name).find().toArray());
-    expect(left).not.toMatch(/ada/i);
+    // Not /ada/i: hashes and ids are hex, which can hold "ada" by chance.
+    expect(left).not.toContain("ada@");
+    expect(left).not.toContain("Ada");
   }
   expect((await consentLog()).map(({ action }) => action)).toEqual([
     "subscribe",
