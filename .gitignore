@@ -15,5 +15,6 @@ cdk.context.json
 .idea/
 .vscode/
 
-# Git worktrees for parallel work
+# Git worktrees for parallel work (see the guidelines skill)
 .claude/worktrees/
+.worktrees/
