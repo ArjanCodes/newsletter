@@ -20,9 +20,12 @@ new EmailStack(app, "email", {
 });
 
 // Both stages live in the same account and on the same Atlas cluster, each
-// with its own database.
-const stages = { dev: "newsletter_dev", prod: "newsletter" };
-for (const [name, databaseName] of Object.entries(stages)) {
+// with its own database. Only production has its own domain.
+const stages = {
+  dev: { databaseName: "newsletter_dev" },
+  prod: { databaseName: "newsletter", domainName: "newsletter.arjancodes.com" },
+};
+for (const [name, props] of Object.entries(stages)) {
   const stage = new Stage(app, name, { env, stageName: `newsletter-${name}` });
-  new ApiStack(stage, "api", { databaseName });
+  new ApiStack(stage, "api", props);
 }

@@ -74,6 +74,20 @@ stacks of the system.
   `email` stack is deployed: `aws sesv2 get-email-identity
   --email-identity <domain> --profile <name>` gives the three DKIM tokens
   and the bounce subdomain, and says whether each is verified.
+- **The API's domain needs two DNS records by hand,** at Cloudflare,
+  "DNS only" (not proxied), for the production stage:
+  1. **The certificate's validation record.** The deploy that creates the
+     certificate waits until ACM has validated it, and the deploy job
+     gives up after 30 minutes, so add the record while it runs. The
+     stack's events show it (`aws cloudformation describe-stack-events
+     --stack-name newsletter-prod-api --profile <name>`, the
+     certificate's "Content of DNS Record"), and so does `aws acm
+     describe-certificate` under `DomainValidationOptions`. Leave it in
+     the DNS: ACM renews the certificate with it.
+  2. **The domain itself,** a CNAME to the stack's `DomainTarget` output,
+     once the deploy is done.
+  Until then the API answers on API Gateway's hostname (`ApiUrl`), which
+  the deploy's health check uses.
 - **For looking, use the read-only role** when the machine has a CLI
   profile for it (`aws configure list-profiles`): it can read everything
   except what is encrypted or in a bucket, and change nothing.
