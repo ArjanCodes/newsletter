@@ -26,7 +26,7 @@ export async function defineCategory(
 export async function refuseUnknownCategories(
   db: Db,
   slugs: string[],
-  session: ClientSession,
+  session?: ClientSession,
 ): Promise<void> {
   const known = await collections(db).categories.distinct(
     "_id",

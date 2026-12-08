@@ -11,7 +11,8 @@ deployment, later
 This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
 subscribers, the consent log, the suppression list and the categories of
-email behind API keys.
+email behind API keys, and the signup forms with their confirmation, whose
+email isn't sent yet.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
@@ -117,11 +118,12 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 
 | Collection | Key fields | Indexes |
 |---|---|---|
-| `subscribers` | `email` (lowercased), `status` (pending / active / unsubscribed / bounced / complained), `tags[]`, `categories[]` (the slugs of the categories they get), `fields{}`, `consent{source, form_id, ip, user_agent, confirmed_at, text_shown}`, `created_at`, `last_engaged_at`, `erase_at` (while unsubscribed) | unique `email`; `{status, tags}`; `{status, categories}`; TTL on `erase_at` |
-| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, confirm, unsubscribe, import, resubscribe, join, leave, erase), `at`, `categories[]` (agreed to, joined or left), `erase_at` (unsubscribe), `meta` (who or what made the change, never personal data) | `{subscriber_id, at}` |
+| `subscribers` | `email` (lowercased), `status` (active / unsubscribed / bounced / complained), `tags[]`, `categories[]` (the slugs of the categories they get), `fields{}`, `consent{source}` (`form:{slug}` for a signup through a form), `created_at`, `last_engaged_at`, `erase_at` (while unsubscribed) | unique `email`; `{status, tags}`; `{status, categories}`; TTL on `erase_at` |
+| `consent_log` | append-only: `subscriber_id`, `action` (subscribe, unsubscribe, import, resubscribe, join, leave, erase), `at`, `categories[]` (agreed to, joined or left), `erase_at` (unsubscribe), `text` (the consent text shown, for a signup through a form), `meta` (who or what made the change, such as the key or the form, never personal data) | `{subscriber_id, at}` |
 | `categories` | `_id` (the slug, for example `newsletter`), `name`, `description` | |
 | `suppressions` | `_id` (the SHA-256 of the address: the address itself isn't kept), `reason`, `at`. Covers addresses that aren't subscribers too. | |
-| `forms` | `slug`, `tags_to_add[]`, `sequence_to_enroll`, `redirect_urls`, `double_opt_in` | unique `slug` |
+| `forms` | `_id` (the slug), `name`, `categories[]` (what a signup agrees to), `tags[]` (added on confirmation), `consent_text` (shown below the form) | |
+| `signups` | a signup waiting for its confirmation: `token` (the SHA-256 of the link's token), `email`, `form`, and the form's `categories[]`, `tags[]` and `text` at the time, `created_at`, `expires_at` (7 days) | unique `token`; unique `{email, form}`; TTL on `expires_at` |
 | `broadcasts` | `category`, `subject`, `preheader`, `body_md`, `audience{include_tags, exclude_tags}`, `status` (draft / scheduled / sending / sent / cancelled), `send_at` (UTC), `schedule_arn`, `public`, `slug`, `published_at`, `label`, `stats{}` | `{status, send_at}`; unique `slug` (sparse) |
 | `sequences` | `category`, `label`, `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
 | `enrollments` | `subscriber_id`, `sequence_id`, `step`, `next_step_at`, `status` | unique `{subscriber_id, sequence_id}`; `{status, next_step_at}` |
@@ -143,7 +145,11 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 ## Key flows
 
 **Subscribe (form)**
-`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → upsert subscriber as `pending` → consent log → confirmation email with a signed, expiring token, linking to the confirm page on the website → the page posts the token to `POST /public/confirm` → `active`, apply tags, run automations (e.g. enroll in the welcome sequence). A message below the form says which categories of email it brings: signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails. The text that was shown goes into the consent record.
+`POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → a `signups` doc with the form's categories, tags and consent text, and a random token stored as its hash → confirmation email linking to the confirm page on the website, with the token after `#` → the page posts the token to `POST /public/confirm` → in one transaction: the signup is used up, the person is added as `active` or, if they are on the list, made active again with the form's categories and tags added to theirs, and the consent log records the form and the text they saw → later, automations run (e.g. enroll in the welcome sequence).
+
+- **Nothing changes before the confirmation.** A signup isn't a subscriber, so someone can't be signed up by somebody else, and a signup nobody confirms is deleted by MongoDB after 7 days, with its address.
+- **The answer is always `202`,** whether the address is new, on the list or suppressed. A suppressed address gets no email, and neither does a second signup for the same form within 5 minutes; a later one replaces the first and its link.
+- **The consent text belongs to the form,** here: the website reads it from `GET /public/forms/{form}` and shows it below the form, and the signup keeps the text at the time, so a change to the form doesn't change what someone agreed to. Signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails.
 
 **Unsubscribe and preferences**
 The confirm, unsubscribe and preferences pages are on the website (arjancodes.com), built in its repository; the API serves no pages. A link carries its token after `#`, so it never reaches a server's logs, and the page sends it to the API in the request body or a header, never in the URL, with `Referrer-Policy: no-referrer`. Opening a page changes nothing: the page makes the change with a POST, so a mail filter that opens every link can't confirm or unsubscribe anyone. The API takes these calls from the website's origin only (CORS), set per stage: arjancodes.com for production, and for the development stage a preview deploy of the website at Cloudflare that calls the development API.
@@ -183,7 +189,8 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 - Suppressions: `GET/PUT/DELETE /suppressions/{email}`, to check, add and lift one address. Someone on the list can't be added as a subscriber.
 - Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
 - Sequences: CRUD, `POST /sequences/{id}/enroll`, `/unenroll`
-- Forms, automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
+- Forms: `GET /forms`, `GET/PUT /forms/{slug}`
+- Automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
 - Transactional email: `POST /transactional`, with the `transactional` scope only
 - `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
 - `GET /stats/sends?from&to&group_by=label|category|kind`: sends, deliveries, bounces, complaints, opens and clicks from `send_stats`
@@ -191,7 +198,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 An answer that isn't a success is JSON with `error` (a code, for example `suppressed`) and `message`.
 
-**Public** (no auth; the token signs the request): `POST /public/subscribe/{form}`, `POST /public/confirm`, `POST /public/u/{token}` (one-click), `GET|PUT /public/preferences` (the token in a header), `POST /public/erase`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
+**Public** (no auth; the token signs the request): `GET /public/forms/{form}` (the consent text), `POST /public/subscribe/{form}`, `POST /public/confirm`, `POST /public/u/{token}` (one-click), `GET|PUT /public/preferences` (the token in a header), `POST /public/erase`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
 
 **MCP tools** (thin wrappers over the service layer)
 
@@ -213,7 +220,7 @@ newsletter/
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
     repo/                Mongo access, indexes, migrations
     api/                 the Hono app: the routes under /v1 and the sign-in with API keys
-    adapters/            ses.ts (EmailSender interface), scheduler.ts, cloudflare.ts, turnstile.ts
+    adapters/            email.ts (the EmailSender), parameters.ts (Parameter Store), turnstile.ts; scheduler.ts and cloudflare.ts to come
     entrypoints/         web.ts (the Hono app + MCP), keys.ts (API keys), start-broadcast.ts, sender.ts, tick.ts, events.ts
     templates/           email layout
   tests/                 unit (no database), integration (a real MongoDB from mongodb-memory-server; aws-sdk-client-mock for AWS)

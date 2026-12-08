@@ -1,13 +1,8 @@
-import { createHash } from "node:crypto";
 import type { ClientSession, Db } from "mongodb";
 import { Refusal } from "../domain/refusal.ts";
 import type { Suppression } from "../domain/suppression.ts";
 import { collections } from "../repo/db.ts";
-
-/** The key of an address on the suppression list. */
-function hashEmail(email: string): string {
-  return createHash("sha256").update(email).digest("hex");
-}
+import { sha256 } from "./hash.ts";
 
 export async function getSuppression(
   db: Db,
@@ -15,7 +10,7 @@ export async function getSuppression(
   session?: ClientSession,
 ): Promise<Suppression | undefined> {
   const doc = await collections(db).suppressions.findOne(
-    { _id: hashEmail(email) },
+    { _id: sha256(email) },
     { session },
   );
   return doc
@@ -44,7 +39,7 @@ export async function suppress(
 ): Promise<Suppression> {
   const at = new Date();
   await collections(db).suppressions.replaceOne(
-    { _id: hashEmail(email) },
+    { _id: sha256(email) },
     { reason, at },
     { upsert: true, session },
   );
@@ -66,7 +61,7 @@ export async function suppressByHand(
 
 export async function liftSuppression(db: Db, email: string): Promise<void> {
   const { deletedCount } = await collections(db).suppressions.deleteOne({
-    _id: hashEmail(email),
+    _id: sha256(email),
   });
   if (!deletedCount)
     throw new Refusal(

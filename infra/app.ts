@@ -20,10 +20,16 @@ new EmailStack(app, "email", {
 });
 
 // Both stages live in the same account and on the same Atlas cluster, each
-// with its own database. Only production has its own domain.
+// with its own database. Only production has its own domain. The development
+// stage gets the website's preview deploy once there is one.
+const site = "https://arjancodes.com";
 const stages = {
-  dev: { databaseName: "newsletter_dev" },
-  prod: { databaseName: "newsletter", domainName: "newsletter.arjancodes.com" },
+  dev: { databaseName: "newsletter_dev", site },
+  prod: {
+    databaseName: "newsletter",
+    domainName: "newsletter.arjancodes.com",
+    site,
+  },
 };
 for (const [name, props] of Object.entries(stages)) {
   const stage = new Stage(app, name, { env, stageName: `newsletter-${name}` });

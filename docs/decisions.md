@@ -8,6 +8,18 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-08: The forms before the sending, with a stub
+
+The forms need the confirmation email, which the roadmap's next item,
+"Sending single emails", builds. The forms come first all the same: they
+send through an `EmailSender` interface, and until that item puts SES
+behind it, the sender sends nothing and logs which email it skipped, never
+to whom. Nobody uses the forms before step 7's switch-over, so nothing is
+lost, and the two items stay small enough to review on their own.
+
+The Forms item is built in parts: subscribing and confirming (#25), then
+the unsubscribe and preferences links, then the pages on the website.
+
 ## 2026-12-08: Send statistics by label
 
 The maintainer wants a record of how many emails the platform sends, and

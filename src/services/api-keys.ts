@@ -1,14 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { Db } from "mongodb";
 import type { ApiKey, NewApiKey } from "../domain/api-key.ts";
 import { Refusal } from "../domain/refusal.ts";
 import { collections, isDuplicateKey } from "../repo/db.ts";
-
-// A key is 32 random bytes, so a plain SHA-256 is enough: there is nothing
-// to guess, and the lookup on every request stays one indexed read.
-function hashKey(key: string): string {
-  return createHash("sha256").update(key).digest("hex");
-}
+import { sha256 } from "./hash.ts";
 
 /** Makes a key. This is the only time the key itself exists outside its owner. */
 export async function createApiKey(
@@ -18,7 +13,9 @@ export async function createApiKey(
   const key = `nl_${randomBytes(32).toString("base64url")}`;
   try {
     await collections(db).apiKeys.insertOne({
-      _id: hashKey(key),
+      // 32 random bytes, so a plain SHA-256 is enough: there is nothing to
+      // guess, and the lookup on every request stays one indexed read.
+      _id: sha256(key),
       name,
       scopes,
       created_at: new Date(),
@@ -47,7 +44,7 @@ export async function authenticate(
   key: string,
 ): Promise<ApiKey | undefined> {
   const doc = await collections(db).apiKeys.findOneAndUpdate(
-    { _id: hashKey(key) },
+    { _id: sha256(key) },
     { $set: { last_used_at: new Date() } },
   );
   return doc ? { name: doc.name, scopes: doc.scopes } : undefined;

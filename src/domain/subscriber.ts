@@ -5,7 +5,6 @@ export const emailSchema = z.email().max(254).toLowerCase();
 export const idSchema = z.string().regex(/^[0-9a-f]{24}$/);
 
 const statusSchema = z.enum([
-  "pending",
   "active",
   "unsubscribed",
   "bounced",
@@ -14,7 +13,7 @@ const statusSchema = z.enum([
 export type SubscriberStatus = z.infer<typeof statusSchema>;
 
 const tagSchema = z.string().trim().min(1).max(100);
-const tagsSchema = z.array(tagSchema).max(100).default([]);
+export const tagsSchema = z.array(tagSchema).max(100).default([]);
 const fieldNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const fieldValueSchema = z.string().max(1000);
 

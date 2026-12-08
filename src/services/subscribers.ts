@@ -250,16 +250,15 @@ function consentAction(
   after: SubscriberStatus | undefined,
 ): ConsentLogDoc["action"] | undefined {
   if (!after || after === before) return undefined;
-  if (after === "unsubscribed") return "unsubscribe";
-  return before === "pending" ? "confirm" : "resubscribe";
+  return after === "unsubscribed" ? "unsubscribe" : "resubscribe";
 }
 
-async function logConsent(
+export async function logConsent(
   db: Db,
   session: ClientSession,
   subscriber_id: ObjectId,
   action: ConsentLogDoc["action"],
-  entry: Pick<ConsentLogDoc, "meta" | "categories" | "erase_at">,
+  entry: Pick<ConsentLogDoc, "meta" | "categories" | "erase_at" | "text">,
 ): Promise<void> {
   await collections(db).consentLog.insertOne(
     { _id: new ObjectId(), subscriber_id, action, at: new Date(), ...entry },

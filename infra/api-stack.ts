@@ -15,6 +15,9 @@ import type { Construct } from "constructs";
 // The host name of the Atlas cluster. The maintainer sets it once, by hand;
 // CloudFormation reads it at every deploy, so it never appears in the repo.
 const ATLAS_HOST_PARAMETER = "/newsletter/atlas-host";
+// The secret of the Turnstile widget on the website's forms, a SecureString
+// the maintainer sets by hand. The function reads it when it first needs it.
+const TURNSTILE_SECRET_PARAMETER = "/newsletter/turnstile-secret";
 
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
@@ -24,6 +27,11 @@ interface ApiStackProps extends StackProps {
    * hostname only.
    */
   domainName?: string;
+  /**
+   * The website whose pages call this stage: the subscriber pages are on it,
+   * and only it may call /public from a browser.
+   */
+  site: string;
 }
 
 /** The HTTP API and the one function behind it. */
@@ -58,9 +66,17 @@ export class ApiStack extends Stack {
 
     const web = new NodejsFunction(this, "Web", {
       ...shared,
+      environment: {
+        ...shared.environment,
+        SITE_URL: props.site,
+        TURNSTILE_SECRET_PARAMETER,
+      },
       entry: entrypoint("web"),
       logGroup: logs("WebLogs"),
     });
+    StringParameter.fromSecureStringParameterAttributes(this, "Turnstile", {
+      parameterName: TURNSTILE_SECRET_PARAMETER,
+    }).grantRead(web);
 
     // Makes and revokes API keys. Nothing routes to it: it is invoked with
     // AWS credentials. It takes the web function's role, which is the

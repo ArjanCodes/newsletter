@@ -1,9 +1,19 @@
 import { expect, test, vi } from "vitest";
 import { createApp } from "../../src/api/app.ts";
 
+/** The app with a database that can't be reached, and nothing else. */
+function withDatabase(database: () => Promise<never>) {
+  return createApp({
+    database,
+    send: async () => {},
+    isHuman: async () => false,
+    site: "https://site.example",
+  });
+}
+
 test("the health check answers 503, without the reason, when the database is unreachable", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const app = createApp(async () => {
+  const app = withDatabase(async () => {
     throw new Error("connection refused by cluster.example");
   });
 
@@ -14,7 +24,7 @@ test("the health check answers 503, without the reason, when the database is unr
 });
 
 test("the root redirects to the website", async () => {
-  const app = createApp(async () => {
+  const app = withDatabase(async () => {
     throw new Error("not needed");
   });
 
