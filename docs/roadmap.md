@@ -67,8 +67,12 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [x] **Categories** of email, and each subscriber's choice of them, in
       the consent log; unsubscribers erased after 12 months. (#15)
 - [ ] **The API's domain:** `newsletter.arjancodes.com` for the
-      production stage, with its certificate, before the forms put it in
-      links. The development stage keeps API Gateway's own hostname.
+      production stage, before the forms put it in links. The development
+      stage keeps API Gateway's own hostname. (#21)
+  - [ ] **The certificate and the custom domain,** in the production
+        stage.
+  - [ ] **Its DNS records** (maintainer): the certificate's validation
+        record during the first deploy, then the domain itself.
 - [ ] **Forms** with double opt-in: the public subscribe address, the
       check against bots, the confirmation email, and the confirm and
       unsubscribe pages with signed links. The pages are on the website,

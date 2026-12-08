@@ -16,6 +16,9 @@ const refusalStatus: Partial<Record<RefusalCode, 400 | 404>> = {
 export function createApp(database: () => Promise<Db>): Api {
   const app = createApi();
 
+  // The API serves no pages: someone who opens its domain lands on the site.
+  app.get("/", (c) => c.redirect("https://arjancodes.com"));
+
   app.get("/health", async (c) => {
     try {
       await (await database()).command({ ping: 1 });

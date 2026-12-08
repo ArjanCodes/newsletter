@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { CfnOutput, Duration, Stack, type StackProps } from "aws-cdk-lib";
-import { HttpApi, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { DomainName, HttpApi, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import {
+  Certificate,
+  CertificateValidation,
+} from "aws-cdk-lib/aws-certificatemanager";
 import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
@@ -15,6 +19,11 @@ const ATLAS_HOST_PARAMETER = "/newsletter/atlas-host";
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
   databaseName: string;
+  /**
+   * The API's own domain. Without one, the API answers on API Gateway's
+   * hostname only.
+   */
+  domainName?: string;
 }
 
 /** The HTTP API and the one function behind it. */
@@ -67,8 +76,10 @@ export class ApiStack extends Stack {
       defaultIntegration: new HttpLambdaIntegration("Web", web),
       createDefaultStage: false,
     });
+    const domain = props.domainName && this.domain(props.domainName);
     const stage = new HttpStage(this, "Stage", {
       httpApi: api,
+      ...(domain && { domainMapping: { domainName: domain } }),
       autoDeploy: true,
       // A ceiling for the whole API, so a flood can't run up the bill or the
       // database's connections.
@@ -77,9 +88,25 @@ export class ApiStack extends Stack {
     });
 
     new CfnOutput(this, "ApiUrl", { value: stage.url });
+    // The domain's DNS record is a CNAME to this hostname.
+    if (domain)
+      new CfnOutput(this, "DomainTarget", { value: domain.regionalDomainName });
     new CfnOutput(this, "KeysFunctionName", { value: keys.functionName });
     // The Atlas database user of this stage is this role.
     if (web.role)
       new CfnOutput(this, "WebRoleArn", { value: web.role.roleArn });
+  }
+
+  /**
+   * A domain for the API, with a free public certificate that renews itself.
+   * The DNS is at Cloudflare, so its records are added by hand: the deploy
+   * waits until the certificate's validation record is in place.
+   */
+  private domain(name: string): DomainName {
+    const certificate = new Certificate(this, "Certificate", {
+      domainName: name,
+      validation: CertificateValidation.fromDns(),
+    });
+    return new DomainName(this, "Domain", { domainName: name, certificate });
   }
 }
