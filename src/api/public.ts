@@ -38,12 +38,13 @@ const invalidLink = refusal("The link isn't valid any more");
  */
 export function publicRoutes(
   app: Api,
-  { database, send, isHuman, site, linkKey }: Services,
+  { database, send, isHuman, site, linkKey, previewSuffix }: Services,
 ): void {
   app.use(
     "/public/*",
     cors({
-      origin: site,
+      origin: (origin) =>
+        origin === site || isPreview(origin, previewSuffix) ? origin : null,
       allowMethods: ["GET", "POST", "PUT"],
       allowHeaders: ["Content-Type", "Link-Token"],
     }),
@@ -239,4 +240,24 @@ export function publicRoutes(
       return c.body(null, 204);
     },
   );
+}
+
+/** The address of the dev server of the website on your own machine. */
+const LOCAL_SITE = "http://localhost:4321";
+
+/**
+ * A page of one of the website's preview deploys, or of its local dev
+ * server, where the stage allows them. Each preview has its own address
+ * under the same ending, which only the website's project can use.
+ */
+function isPreview(origin: string, suffix: string | undefined): boolean {
+  if (!suffix) return false;
+  if (origin === LOCAL_SITE) return true;
+  try {
+    // Exactly https://<name>.<suffix>: no other scheme, port or path.
+    const { hostname } = new URL(origin);
+    return hostname.endsWith(`.${suffix}`) && origin === `https://${hostname}`;
+  } catch {
+    return false;
+  }
 }

@@ -20,11 +20,15 @@ new EmailStack(app, "email", {
 });
 
 // Both stages live in the same account and on the same Atlas cluster, each
-// with its own database. Only production has its own domain. The development
-// stage gets the website's preview deploy once there is one.
-const site = "https://arjancodes.com";
+// with its own database. Only production has its own domain. Both serve the
+// website's pages; the development stage also its preview deploys and its
+// local dev server.
+//
+// The www address, where the site answers: arjancodes.com redirects there, so
+// the pages' calls come from this origin, and links to it skip the redirect.
+const site = "https://www.arjancodes.com";
 const stages = {
-  dev: { databaseName: "newsletter_dev", site },
+  dev: { databaseName: "newsletter_dev", site, previewOrigins: true },
   prod: {
     databaseName: "newsletter",
     domainName: "newsletter.arjancodes.com",
