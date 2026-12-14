@@ -13,6 +13,7 @@ export const handler = handle(
       secureParameter(requiredEnv("TURNSTILE_SECRET_PARAMETER")),
     ),
     site: requiredEnv("SITE_URL"),
+    previewSuffix: process.env.PREVIEW_ORIGIN_SUFFIX || undefined,
     linkKey: secureParameter(requiredEnv("LINK_KEY_PARAMETER")),
   }),
 );

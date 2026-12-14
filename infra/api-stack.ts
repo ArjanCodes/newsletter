@@ -22,6 +22,9 @@ const TURNSTILE_SECRET_PARAMETER = "/newsletter/turnstile-secret";
 // the maintainer sets by hand. A new value makes every link in a sent email
 // stop working, so it is set once.
 const LINK_KEY_PARAMETER = "/newsletter/link-key";
+// The end of the address of the website's preview deploys, a String the
+// maintainer sets by hand: the development stage lets their pages call it.
+const PREVIEW_ORIGIN_SUFFIX_PARAMETER = "/newsletter/preview-origin-suffix";
 
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
@@ -36,6 +39,11 @@ interface ApiStackProps extends StackProps {
    * and only it may call /public from a browser.
    */
   site: string;
+  /**
+   * Whether the pages of the website's preview deploys, and of its local dev
+   * server, may call /public too. Never in production.
+   */
+  previewOrigins?: boolean;
 }
 
 /** The HTTP API and the one function behind it. */
@@ -75,6 +83,12 @@ export class ApiStack extends Stack {
         SITE_URL: props.site,
         TURNSTILE_SECRET_PARAMETER,
         LINK_KEY_PARAMETER,
+        ...(props.previewOrigins && {
+          PREVIEW_ORIGIN_SUFFIX: StringParameter.valueForStringParameter(
+            this,
+            PREVIEW_ORIGIN_SUFFIX_PARAMETER,
+          ),
+        }),
       },
       entry: entrypoint("web"),
       logGroup: logs("WebLogs"),

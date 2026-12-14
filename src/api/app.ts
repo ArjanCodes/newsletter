@@ -26,10 +26,16 @@ export interface Services {
   send: EmailSender;
   isHuman: HumanCheck;
   /**
-   * The website, for example https://arjancodes.com: the subscriber pages are
+   * The website, for example https://www.arjancodes.com: the subscriber pages are
    * on it, and only its pages may call /public from a browser.
    */
   site: string;
+  /**
+   * The development stage only: the end of the address of the website's
+   * preview deploys (for example website-1cp.pages.dev). Their pages, and a
+   * local dev server, may call /public from a browser too.
+   */
+  previewSuffix?: string;
   /** The secret that signs the unsubscribe and preferences links. */
   linkKey: LinkKey;
 }
@@ -39,7 +45,7 @@ export function createApp(services: Services): Api {
   const app = createApi();
 
   // The API serves no pages: someone who opens its domain lands on the site.
-  app.get("/", (c) => c.redirect("https://arjancodes.com"));
+  app.get("/", (c) => c.redirect(services.site));
 
   app.get("/health", async (c) => {
     try {
