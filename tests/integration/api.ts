@@ -56,6 +56,7 @@ export function useApi() {
       },
       isHuman: async (token) => token === human,
       site,
+      linkKey: async () => "test-link-key",
     });
 
   function call(key?: string, headers: Record<string, string> = {}): Call {

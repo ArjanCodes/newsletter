@@ -8,6 +8,7 @@ function withDatabase(database: () => Promise<never>) {
     send: async () => {},
     isHuman: async () => false,
     site: "https://site.example",
+    linkKey: async () => "test-link-key",
   });
 }
 

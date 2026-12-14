@@ -11,8 +11,9 @@ deployment, later
 This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
 subscribers, the consent log, the suppression list and the categories of
-email behind API keys, and the signup forms with their confirmation, whose
-email isn't sent yet.
+email behind API keys, the signup forms with their confirmation, whose
+email isn't sent yet, and the signed unsubscribe and preferences links with
+what their pages call.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
@@ -88,7 +89,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | SES events | Configuration set → EventBridge → SQS → Lambda | No public webhook to secure. |
 | Database | Existing Atlas cluster (EU) | On Google Cloud for now; it moves to AWS, into the Region of the deployment, when it goes to M10 with full backups. Works on any tier. Auth with MONGODB-AWS (IAM), so there are no DB passwords. One database per stage: `newsletter` and `newsletter_dev`. |
 | Assets | S3 + CloudFront with OAC | Content-hash keys, `Cache-Control: immutable`, never overwritten or deleted. Images are resized with `sharp`, whose native binary has to be bundled for Lambda's Linux. |
-| Secrets | SSM Parameter Store (SecureString, free) | Cloudflare API token, Turnstile secret, signing key for unsubscribe/confirm links. |
+| Secrets | SSM Parameter Store (SecureString, free) | Cloudflare API token, Turnstile secret, the key that signs the unsubscribe and preferences links. |
 | Network | No VPC | Lambdas have internet access by default, so there's no NAT gateway and no VPC endpoints to pay for. |
 
 ### The Node.js setup
@@ -154,7 +155,14 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 **Unsubscribe and preferences**
 The confirm, unsubscribe and preferences pages are on the website (arjancodes.com), built in its repository; the API serves no pages. A link carries its token after `#`, so it never reaches a server's logs, and the page sends it to the API in the request body or a header, never in the URL, with `Referrer-Policy: no-referrer`. Opening a page changes nothing: the page makes the change with a POST, so a mail filter that opens every link can't confirm or unsubscribe anyone. The API takes these calls from the website's origin only (CORS), set per stage: arjancodes.com for production, and for the development stage a preview deploy of the website at Cloudflare that calls the development API.
 
-Every email has two signed links. The unsubscribe link (to the unsubscribe page on the website, which asks the API) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://newsletter.arjancodes.com/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL, which is on the API, leaves the category immediately with no page. "Manage your preferences" opens a page where each category can be turned on or off, with one button to unsubscribe from everything. Each of these writes to the consent log.
+Every email has two signed links. The unsubscribe link (to the unsubscribe page on the website, which posts the token to `POST /public/unsubscribe`) leaves the category the email belongs to, and so do the headers `List-Unsubscribe: <https://newsletter.arjancodes.com/public/u/{token}>, <mailto:…>` plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: a POST to that URL, which is on the API, leaves the category immediately with no page. "Manage your preferences" opens a page that reads every category, on or off, from `GET /public/preferences` and saves the ones chosen with `PUT /public/preferences`, the token in the `Link-Token` header; its "Delete my data" button posts the token to `POST /public/erase`. Each change writes to the consent log, with the link it came through in `meta`.
+
+- **A token is for one subscriber and one purpose:** leaving one category (`u.{id}.{category}.{signature}`), or the preferences page (`p.{id}.{signature}`), which can change every category and erase. One kind doesn't work as the other.
+- **Signed, not stored:** an HMAC-SHA256 with a key from Parameter Store, over the token and the subscriber's address, which the token doesn't hold. A link stops working when the subscriber is erased or changes their address, and a forged or altered one is refused the same way as one that stopped working. A new key stops every link already sent, so it is set once.
+- **No end date,** because an unsubscribe link in an old email must still work.
+- **No categories left is unsubscribing from everything:** leaving the last one, or choosing none on the page, sets the status to `unsubscribed` and starts the 12 months before erasure; the categories stay as they were, as when someone unsubscribes through the API. A link used again changes nothing.
+- **Choosing categories while unsubscribed is subscribing again,** with those, without a new confirmation: the link proves the person reads the address. Someone who bounced or complained, or whose address is suppressed, can't.
+- **The links of an email** come from `linksFor` in the code that sends it, and from `POST /v1/subscribers/{id}/links` (the `write` scope), so the website's pages can be built and tried before sending exists.
 
 **Transactional email**
 The emails someone gets because of something they did: the platform's own (the confirmation email, and the ones that confirm a change of preferences or an erasure) and those of other apps (receipts, course access, sign-in links). Another app calls `POST /v1/transactional {to, subject, html, text, reply_to?, label?, idempotency_key}` with a `transactional` key → the address is checked against the suppression list (`suppressed` if it's on it) → a `sends` doc with `kind: transactional`, unique on the key, so a retry sends nothing twice → SES, sent at once rather than through the queue. A transactional email belongs to no category: it carries no unsubscribe link and no `List-Unsubscribe` header, and goes out with its own SES configuration set, so its bounces and complaints are counted apart from the broadcasts'. It has no open or click tracking, so its links arrive as written, which a sign-in link needs. It still counts in the send statistics, by its label: sent, delivered, bounced and complained. The address itself isn't kept, only its hash. Templates stored here, in Markdown with variables, come after the renderer.
@@ -184,7 +192,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 **REST** (`/v1`, bearer API key)
 
-- Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `POST /subscribers/{id}/categories` (join and leave), `GET /subscribers/{id}/activity`
+- Subscribers: `GET/POST /subscribers`, `GET/PATCH/DELETE /subscribers/{id}`, `POST /subscribers/import`, `POST /subscribers/{id}/tags`, `POST /subscribers/{id}/categories` (join and leave), `POST /subscribers/{id}/links` (the signed links of an email of a category), `GET /subscribers/{id}/activity`
 - Categories: `GET /categories`, `PUT /categories/{slug}` to add one or change its name and description
 - Suppressions: `GET/PUT/DELETE /suppressions/{email}`, to check, add and lift one address. Someone on the list can't be added as a subscriber.
 - Broadcasts: CRUD, `POST /{id}/preview`, `/{id}/test`, `/{id}/schedule`, `/{id}/cancel`, `/{id}/publish`, `GET /{id}/stats`
@@ -198,7 +206,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 
 An answer that isn't a success is JSON with `error` (a code, for example `suppressed`) and `message`.
 
-**Public** (no auth; the token signs the request): `GET /public/forms/{form}` (the consent text), `POST /public/subscribe/{form}`, `POST /public/confirm`, `POST /public/u/{token}` (one-click), `GET|PUT /public/preferences` (the token in a header), `POST /public/erase`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
+**Public** (no auth; the token signs the request): `GET /public/forms/{form}` (the consent text), `POST /public/subscribe/{form}`, `POST /public/confirm`, `POST /public/u/{token}` (one-click), `POST /public/unsubscribe`, `GET|PUT /public/preferences` (the token in the `Link-Token` header), `POST /public/erase`, `GET /public/issues`, `GET /public/issues/{slug}`, `GET /public/rss.xml`
 
 **MCP tools** (thin wrappers over the service layer)
 

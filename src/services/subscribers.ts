@@ -240,7 +240,7 @@ async function refuseDuplicate<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function retentionEnd(): Date {
+export function retentionEnd(): Date {
   const end = Temporal.Now.zonedDateTimeISO("UTC").add(RETENTION);
   return new Date(end.epochMilliseconds);
 }
