@@ -1,4 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { ObjectId } from "mongodb";
+import { linksRequestSchema, linksSchema } from "../domain/preferences.ts";
 import {
   categoryChangesSchema,
   idSchema,
@@ -9,6 +11,8 @@ import {
   subscriberSchema,
   tagChangesSchema,
 } from "../domain/subscriber.ts";
+import { refuseUnknownCategories } from "../services/categories.ts";
+import { linksFor } from "../services/links.ts";
 import {
   addSubscriber,
   changeCategories,
@@ -18,6 +22,7 @@ import {
   removeSubscriber,
   tagSubscriber,
 } from "../services/subscribers.ts";
+import type { Services } from "./app.ts";
 import { type Api, body, json, refusal } from "./openapi.ts";
 
 const params = z.object({ id: idSchema });
@@ -27,7 +32,10 @@ const conflict = refusal(
 );
 const unknownCategory = refusal("A category that doesn't exist");
 
-export function subscriberRoutes(app: Api): void {
+export function subscriberRoutes(
+  app: Api,
+  { site, linkKey }: Pick<Services, "site" | "linkKey">,
+): void {
   app.openapi(
     createRoute({
       method: "post",
@@ -149,6 +157,34 @@ export function subscriberRoutes(app: Api): void {
       const meta = { key: c.var.apiKey.name };
       await removeSubscriber(c.var.db, c.req.valid("param").id, meta);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/subscribers/{id}/links",
+      summary: "The signed links an email to the subscriber carries",
+      description:
+        "The unsubscribe link and its one-click URL leave the given category; the preferences link opens the page for all of them. They stop working when the subscriber is erased or changes their address.",
+      request: { params, body: body(linksRequestSchema) },
+      responses: {
+        200: json(linksSchema, "The links"),
+        400: unknownCategory,
+        404: notFound,
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { category } = c.req.valid("json");
+      const { email } = await getSubscriber(c.var.db, id);
+      await refuseUnknownCategories(c.var.db, [category]);
+      const api = new URL(c.req.url).origin;
+      const subscriber = { _id: new ObjectId(id), email };
+      return c.json(
+        await linksFor(linkKey, subscriber, category, { site, api }),
+        200,
+      );
     },
   );
 }

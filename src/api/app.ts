@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import type { EmailSender } from "../adapters/email.ts";
 import type { HumanCheck } from "../adapters/turnstile.ts";
 import { Refusal, type RefusalCode } from "../domain/refusal.ts";
+import type { LinkKey } from "../services/links.ts";
 import { apiKeyAuth } from "./auth.ts";
 import { categoryRoutes } from "./categories.ts";
 import { formRoutes } from "./forms.ts";
@@ -29,6 +30,8 @@ export interface Services {
    * on it, and only its pages may call /public from a browser.
    */
   site: string;
+  /** The secret that signs the unsubscribe and preferences links. */
+  linkKey: LinkKey;
 }
 
 export function createApp(services: Services): Api {
@@ -52,7 +55,7 @@ export function createApp(services: Services): Api {
   app.use("/v1/*", apiKeyAuth(database));
   categoryRoutes(app);
   formRoutes(app);
-  subscriberRoutes(app);
+  subscriberRoutes(app, services);
   suppressionRoutes(app);
   publicRoutes(app, services);
 

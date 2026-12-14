@@ -18,6 +18,10 @@ const ATLAS_HOST_PARAMETER = "/newsletter/atlas-host";
 // The secret of the Turnstile widget on the website's forms, a SecureString
 // the maintainer sets by hand. The function reads it when it first needs it.
 const TURNSTILE_SECRET_PARAMETER = "/newsletter/turnstile-secret";
+// The secret that signs the unsubscribe and preferences links, a SecureString
+// the maintainer sets by hand. A new value makes every link in a sent email
+// stop working, so it is set once.
+const LINK_KEY_PARAMETER = "/newsletter/link-key";
 
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
@@ -70,12 +74,16 @@ export class ApiStack extends Stack {
         ...shared.environment,
         SITE_URL: props.site,
         TURNSTILE_SECRET_PARAMETER,
+        LINK_KEY_PARAMETER,
       },
       entry: entrypoint("web"),
       logGroup: logs("WebLogs"),
     });
     StringParameter.fromSecureStringParameterAttributes(this, "Turnstile", {
       parameterName: TURNSTILE_SECRET_PARAMETER,
+    }).grantRead(web);
+    StringParameter.fromSecureStringParameterAttributes(this, "LinkKey", {
+      parameterName: LINK_KEY_PARAMETER,
     }).grantRead(web);
 
     // Makes and revokes API keys. Nothing routes to it: it is invoked with

@@ -13,5 +13,6 @@ export const handler = handle(
       secureParameter(requiredEnv("TURNSTILE_SECRET_PARAMETER")),
     ),
     site: requiredEnv("SITE_URL"),
+    linkKey: secureParameter(requiredEnv("LINK_KEY_PARAMETER")),
   }),
 );

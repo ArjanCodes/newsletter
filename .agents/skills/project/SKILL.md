@@ -202,7 +202,8 @@ On top of "Tracking work in GitHub issues" in `guidelines`:
   `name_taken`. Keep the first `call`, or set data up through the
   services (`defineForm(api.db(), …)`) in a `beforeEach`.
 - **The API's dependencies are passed to `createApp`** (`Services`: the
-  database, the email sender, the bot check, the website). The tests put
+  database, the email sender, the bot check, the website, the key that
+  signs the links). The tests put
   in fakes: `useApi()` keeps the sent emails in `sent`, and its bot check
   passes for the token `human` only.
 - **A value from a request in an aggregation pipeline goes in

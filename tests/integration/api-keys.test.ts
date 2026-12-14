@@ -111,9 +111,14 @@ test("the OpenAPI document lists the routes", async () => {
     "/v1/subscribers/{id}",
     "/v1/subscribers/{id}/tags",
     "/v1/subscribers/{id}/categories",
+    "/v1/subscribers/{id}/links",
     "/v1/suppressions/{email}",
     "/public/forms/{form}",
     "/public/subscribe/{form}",
     "/public/confirm",
+    "/public/u/{token}",
+    "/public/unsubscribe",
+    "/public/preferences",
+    "/public/erase",
   ]);
 });
