@@ -1,0 +1,5 @@
+# What this project chose about the rules in the shared skills
+# ("Settings" in the guidelines skill). A missing line means the default.
+skills:
+  # The daily "Update the shared skills" PR merges itself once its checks pass.
+  updates: merge
