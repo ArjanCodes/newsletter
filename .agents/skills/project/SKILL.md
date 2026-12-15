@@ -55,8 +55,9 @@ There is no local server: the functions run in Lambda.
   on a real MongoDB (see the gotcha about them).
 - After the merge, the deploy puts it on the development stage first,
   then production. Try it there, with an API key the maintainer makes.
-  Sends go only to the SES mailbox simulator or your own address (see
-  "Real subscribers and production").
+  The development stage sends only to the SES mailbox simulator; a test
+  email to your own inbox goes through production's `POST /v1/test-email`
+  (see "Real subscribers and production").
 
 ## Real subscribers and production
 
@@ -64,9 +65,9 @@ The list holds real people's addresses and their consent, and one wrong
 send reaches 40,000 of them.
 
 - **Never send to real addresses while developing or testing.** Use the SES
-  mailbox simulator or your own address in a test send, from the
-  development stage. It shares its AWS account, and so its SES
-  reputation, with production.
+  mailbox simulator, from the development stage (it shares its AWS account,
+  and so its SES reputation, with production), or your own address with
+  `POST /v1/test-email`.
 - **Never copy subscriber data out of production**: not into a test
   fixture, a log, an issue, a PR or a chat. Make up data for tests.
 - **Production changes only through a merged PR** and the deploy that
@@ -213,6 +214,12 @@ On top of "Tracking work in GitHub issues" in `guidelines`:
 - **A bundled function is CommonJS,** in a `.js` file. To run one from
   `cdk.out` by hand, copy it out of the repo as `.cjs` first: inside the
   repo Node reads `.js` as an ES module.
+- **A parameter the stacks read must exist before the deploy.** The values
+  read from Parameter Store at deploy time (`valueForStringParameter`,
+  `valueForTypedListParameter`) are template parameters: without the
+  parameter the stack fails to deploy, and `cdk diff` falls back to a
+  template diff ("Could not create a change set"). The maintainer sets a
+  new one by hand before the PR that reads it is merged.
 - **Biome leaves Markdown alone** (`biome.json`). Its formatter would
   rewrite the tables in the docs and AWS's rules in the `aws-project`
   skill, which have to stay as AWS wrote them.

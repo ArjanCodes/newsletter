@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import type { ApiKey } from "../domain/api-key.ts";
 
 /** What the sign-in leaves for the routes under /v1. */
-interface Env {
+export interface Env {
   Variables: { db: Db; apiKey: ApiKey };
 }
 export type Api = OpenAPIHono<Env>;

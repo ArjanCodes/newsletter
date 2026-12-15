@@ -8,6 +8,18 @@ the work and the choices behind it.
 Add an entry when the plan changes: what was decided, why, and what moved.
 What is still open is under "Still to decide" in the roadmap.
 
+## 2026-12-15: The development stage sends to the mailbox simulator only
+
+The plan gave the development stage a short list of test addresses besides
+the SES mailbox simulator. Those addresses are people's own, so they can't
+be in the public repo: the maintainer would have kept them in Parameter
+Store by hand, and every deploy would have depended on it.
+
+A test email to a real inbox comes from production's `POST
+/v1/test-email` instead, with a key that has the `send` scope. The
+development stage sends to the simulator only, which its role enforces,
+and needs no setup.
+
 ## 2026-12-08: The forms before the sending, with a stub
 
 The forms need the confirmation email, which the roadmap's next item,
@@ -128,7 +140,7 @@ Production gets three subdomains of arjancodes.com:
 
 The development stage uses the names AWS gives it: API Gateway's and
 CloudFront's own hostnames, and SES's default tracking domain. It sends
-only to the mailbox simulator and the test addresses, so its links don't
+only to the mailbox simulator, so its links don't
 need to look right, and that saves three certificates and their DNS
 records, added by hand. A development link can't be mistaken for a
 production one either.

@@ -6,6 +6,7 @@ import {
   Certificate,
   CertificateValidation,
 } from "aws-cdk-lib/aws-certificatemanager";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
@@ -25,6 +26,8 @@ const LINK_KEY_PARAMETER = "/newsletter/link-key";
 // The end of the address of the website's preview deploys, a String the
 // maintainer sets by hand: the development stage lets their pages call it.
 const PREVIEW_ORIGIN_SUFFIX_PARAMETER = "/newsletter/preview-origin-suffix";
+// Every address of the SES mailbox simulator, which delivers to nobody.
+const MAILBOX_SIMULATOR = "*@simulator.amazonses.com";
 
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
@@ -44,6 +47,13 @@ interface ApiStackProps extends StackProps {
    * server, may call /public too. Never in production.
    */
   previewOrigins?: boolean;
+  /** The domain SES sends from, an identity of the account (`EmailStack`). */
+  emailDomain: string;
+  /**
+   * Whether the stage may email only the SES mailbox simulator. Its role
+   * allows nothing else, so no mistake in the code can reach a person.
+   */
+  simulatorOnly?: boolean;
 }
 
 /** The HTTP API and the one function behind it. */
@@ -83,6 +93,8 @@ export class ApiStack extends Stack {
         SITE_URL: props.site,
         TURNSTILE_SECRET_PARAMETER,
         LINK_KEY_PARAMETER,
+        EMAIL_FROM: `ArjanCodes <arjan@${props.emailDomain}>`,
+        EMAIL_REPLY_TO: `support@${props.emailDomain}`,
         ...(props.previewOrigins && {
           PREVIEW_ORIGIN_SUFFIX: StringParameter.valueForStringParameter(
             this,
@@ -99,6 +111,7 @@ export class ApiStack extends Stack {
     StringParameter.fromSecureStringParameterAttributes(this, "LinkKey", {
       parameterName: LINK_KEY_PARAMETER,
     }).grantRead(web);
+    web.addToRolePolicy(this.sendEmail(props));
 
     // Makes and revokes API keys. Nothing routes to it: it is invoked with
     // AWS credentials. It takes the web function's role, which is the
@@ -133,6 +146,32 @@ export class ApiStack extends Stack {
     // The Atlas database user of this stage is this role.
     if (web.role)
       new CfnOutput(this, "WebRoleArn", { value: web.role.roleArn });
+  }
+
+  /**
+   * Sending email from the domain. In a stage for the simulator only, every
+   * recipient of an email must be one of its addresses: SES checks the To,
+   * Cc and Bcc addresses against the role's policy.
+   */
+  private sendEmail({
+    emailDomain,
+    simulatorOnly,
+  }: ApiStackProps): PolicyStatement {
+    return new PolicyStatement({
+      actions: ["ses:SendEmail"],
+      resources: [
+        this.formatArn({
+          service: "ses",
+          resource: "identity",
+          resourceName: emailDomain,
+        }),
+      ],
+      ...(simulatorOnly && {
+        conditions: {
+          "ForAllValues:StringLike": { "ses:Recipients": MAILBOX_SIMULATOR },
+        },
+      }),
+    });
   }
 
   /**
