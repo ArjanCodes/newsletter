@@ -4,15 +4,17 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-14): the scaffold is built, in a development and a
+Where we are (2026-12-15): the scaffold is built, in a development and a
 production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
 left of step 1 waits for its moment or for the maintainer (budgets,
 higher sending limits, DMARC reports). Step 2 has started: the API has
 subscribers and the categories of email, behind API keys, and production
-answers on `newsletter.arjancodes.com`. The forms are built in the API:
-subscribing and confirming, and the unsubscribe and preferences links.
-Their pages on the website are next.
+answers on `newsletter.arjancodes.com`. The forms are built: subscribing
+and confirming, the unsubscribe and preferences links, and their pages on
+the website, which nothing links to yet. Production has no categories or
+forms defined yet. Next is sending single emails, which makes the
+confirmation email real.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -66,18 +68,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [x] **Categories** of email, and each subscriber's choice of them, in
       the consent log; unsubscribers erased after 12 months. (#15)
 - [x] **The API's domain:** `newsletter.arjancodes.com` in production. (#21, #22)
-- [ ] **Forms** with double opt-in (#25, #30): the public subscribe address, the
-      check against bots, the confirmation email, and the confirm and
-      unsubscribe pages with signed links. The pages are on the website,
-      built in its repository, and call the API. An email's unsubscribe link,
-      and the one-click unsubscribe of a mail client, leave the category
-      the email belongs to only. A second link, "Manage your
-      preferences", opens a page where each category can be turned on or
-      off, with one button to unsubscribe from everything and one to
-      delete my data. A message below each form says
-      which categories of email it brings: signing up for the newsletter
-      or for a lead magnet brings the newsletter and marketing emails.
-      That text is kept in the consent record.
+- [x] **Forms** with double opt-in, the signed unsubscribe and preferences
+      links, and their pages on the website. (#28, #31, #32; website #197)
 - [ ] **Sending single emails** through SES (the confirmation email is the
       first). The development stage can send only to the mailbox simulator
       and the test addresses: in its role's permissions if SES can limit
