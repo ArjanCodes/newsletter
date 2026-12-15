@@ -13,7 +13,7 @@ export type EmailSender = (email: Email) => Promise<void>;
 /**
  * Sends through SES, from `from` with replies to `replyTo`. Which addresses
  * it may reach is up to the function's role: the development stage's reaches
- * only the mailbox simulator and the test addresses.
+ * only the SES mailbox simulator.
  */
 export function sesSender(
   { from, replyTo }: { from: string; replyTo: string },

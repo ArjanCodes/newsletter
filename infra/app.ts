@@ -23,7 +23,7 @@ new EmailStack(app, "email", {
 
 // Both stages live in the same account and on the same Atlas cluster, each
 // with its own database, and send from the same domain, the development stage
-// only to test addresses. Only production has its own domain. Both serve the
+// only to the SES mailbox simulator. Only production has its own domain. Both serve the
 // website's pages; the development stage also its preview deploys and its
 // local dev server.
 //
@@ -36,7 +36,7 @@ const stages = {
     site,
     previewOrigins: true,
     emailDomain,
-    testRecipientsOnly: true,
+    simulatorOnly: true,
   },
   prod: {
     databaseName: "newsletter",

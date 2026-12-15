@@ -14,7 +14,7 @@ answers on `newsletter.arjancodes.com`. The forms are built: subscribing
 and confirming, the unsubscribe and preferences links, and their pages on
 the website, which nothing links to yet. Production has no categories or
 forms defined yet. Single emails go out through SES, the confirmation email
-first, the development stage's only to test addresses. Next is
+first, the development stage's only to the mailbox simulator. Next is
 transactional email.
 
 Finished items are kept to one line, with the PRs where the details are.

@@ -14,7 +14,7 @@ export function emailRoutes(app: Api, { send }: Pick<Services, "send">): void {
       path: "/v1/test-email",
       summary: "Send a test email to one address",
       description:
-        "Needs the `send` scope. The development stage sends only to the SES mailbox simulator and the test addresses: SES refuses others, and the answer is a 500.",
+        "Needs the `send` scope. The development stage sends only to the SES mailbox simulator: SES refuses other addresses, and the answer is a 500. Production sends to any address.",
       middleware: [requireScope("send")] as const,
       request: { body: body(z.strictObject({ to: emailSchema })) },
       responses: {

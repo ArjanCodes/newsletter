@@ -3,13 +3,13 @@ import { Template } from "aws-cdk-lib/assertions";
 import { expect, test } from "vitest";
 import { ApiStack } from "../../infra/api-stack.ts";
 
-function template(testRecipientsOnly: boolean) {
+function template(simulatorOnly: boolean) {
   return Template.fromStack(
     new ApiStack(new App(), "api", {
       databaseName: "test",
       site: "https://site.example",
       emailDomain: "example.com",
-      testRecipientsOnly,
+      simulatorOnly,
     }),
   );
 }
@@ -21,19 +21,15 @@ function sendStatements(stack: Template) {
     .filter(({ Action }) => Action === "ses:SendEmail");
 }
 
-test("a stage with test recipients only may email nobody else", () => {
-  const stack = template(true);
-  const [statement, ...more] = sendStatements(stack);
+test("a stage for the simulator only may email nobody else", () => {
+  const [statement, ...more] = sendStatements(template(true));
 
   expect(more).toEqual([]);
-  const allowed = JSON.stringify(
-    statement.Condition["ForAllValues:StringLike"]["ses:Recipients"],
-  );
-  expect(allowed).toContain("*@simulator.amazonses.com");
-  const [list] = Object.keys(
-    stack.findParameters("*", { Default: "/newsletter/test-recipients" }),
-  );
-  expect(allowed).toContain(`{"Ref":"${list}"}`);
+  expect(statement.Condition).toEqual({
+    "ForAllValues:StringLike": {
+      "ses:Recipients": "*@simulator.amazonses.com",
+    },
+  });
 });
 
 test("production may email anyone, from the domain only", () => {
