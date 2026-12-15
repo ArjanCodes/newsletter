@@ -13,14 +13,17 @@ const env = {
 };
 
 new AccessStack(app, "access", { env, stackName: "newsletter-access" });
+// The domain the emails come from, in both stages.
+const emailDomain = "arjancodes.com";
 new EmailStack(app, "email", {
   env,
   stackName: "newsletter-email",
-  domain: "arjancodes.com",
+  domain: emailDomain,
 });
 
 // Both stages live in the same account and on the same Atlas cluster, each
-// with its own database. Only production has its own domain. Both serve the
+// with its own database, and send from the same domain, the development stage
+// only to test addresses. Only production has its own domain. Both serve the
 // website's pages; the development stage also its preview deploys and its
 // local dev server.
 //
@@ -28,11 +31,18 @@ new EmailStack(app, "email", {
 // the pages' calls come from this origin, and links to it skip the redirect.
 const site = "https://www.arjancodes.com";
 const stages = {
-  dev: { databaseName: "newsletter_dev", site, previewOrigins: true },
+  dev: {
+    databaseName: "newsletter_dev",
+    site,
+    previewOrigins: true,
+    emailDomain,
+    testRecipientsOnly: true,
+  },
   prod: {
     databaseName: "newsletter",
     domainName: "newsletter.arjancodes.com",
     site,
+    emailDomain,
   },
 };
 for (const [name, props] of Object.entries(stages)) {

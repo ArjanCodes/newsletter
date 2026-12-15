@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { collections } from "../../src/repo/db.ts";
 import { defineCategory } from "../../src/services/categories.ts";
 import { defineForm } from "../../src/services/forms.ts";
@@ -182,6 +182,18 @@ test("a second signup soon after the first sends no second email", async () => {
   expect(again.status).toBe(202);
   expect(api.sent).toHaveLength(1);
   expect((await confirm(token)).status).toBe(200);
+});
+
+test("a signup whose email fails can be tried again at once", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  api.refused.add("ada@example.com");
+  expect((await signUp("ada@example.com")).status).toBe(500);
+
+  api.refused.clear();
+  await signUp("ada@example.com");
+
+  expect(api.sent).toHaveLength(1);
+  expect((await confirm(lastToken())).status).toBe(200);
 });
 
 test("a later signup replaces the earlier one and its link", async () => {

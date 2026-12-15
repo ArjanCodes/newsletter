@@ -25,16 +25,19 @@ export const human = "human";
 /**
  * The API on an empty database of its own, for each test of the file,
  * with only the category "newsletter" defined. The emails it sends are kept
- * in `sent`, and the bot check passes for the token `human` only.
+ * in `sent`, those to an address in `refused` fail as SES would, and the
+ * bot check passes for the token `human` only.
  * `as` makes a key with the given scopes and gives the way to call the API
  * with it.
  */
 export function useApi() {
   let db: Db;
   const sent: Email[] = [];
+  const refused = new Set<string>();
 
   beforeEach(async () => {
     sent.length = 0;
+    refused.clear();
     const client = new MongoClient(inject("mongoUri"));
     db = client.db(`test_${randomUUID().replaceAll("-", "")}`);
     await ensureIndexes(db);
@@ -52,6 +55,7 @@ export function useApi() {
     createApp({
       database: async () => db,
       send: async (email) => {
+        if (refused.has(email.to)) throw new Error("Not authorized to send");
         sent.push(email);
       },
       isHuman: async (token) => token === human,
@@ -76,6 +80,7 @@ export function useApi() {
     db: () => db,
     app,
     sent,
+    refused,
     call,
     async as(...scopes: Scope[]): Promise<Call> {
       const name = `test-${scopes.join("-")}`;

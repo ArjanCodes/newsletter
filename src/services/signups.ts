@@ -53,16 +53,22 @@ export async function requestSignup(
     if (isDuplicateKey(error)) return;
     throw error;
   }
-  await send({
-    to: email,
-    subject: "Please confirm your subscription",
-    text: [
-      "Please confirm that you want these emails from ArjanCodes:",
-      form.consent_text,
-      `Confirm: ${site}/newsletter/confirm#${token}`,
-      `The link works for ${LINK_DAYS} days. If you didn't sign up, ignore this email: you won't hear from us again.`,
-    ].join("\n\n"),
-  });
+  try {
+    await send({
+      to: email,
+      subject: "Please confirm your subscription",
+      text: [
+        "Please confirm that you want these emails from ArjanCodes:",
+        form.consent_text,
+        `Confirm: ${site}/newsletter/confirm#${token}`,
+        `The link works for ${LINK_DAYS} days. If you didn't sign up, ignore this email: you won't hear from us again.`,
+      ].join("\n\n"),
+    });
+  } catch (error) {
+    // Nobody got the link: without the signup, trying again sends at once.
+    await collections(db).signups.deleteOne({ token: sha256(token) });
+    throw error;
+  }
 }
 
 /**

@@ -11,8 +11,8 @@ deployment, later
 This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
 subscribers, the consent log, the suppression list and the categories of
-email behind API keys, the signup forms with their confirmation, whose
-email isn't sent yet, and the signed unsubscribe and preferences links, with
+email behind API keys, the signup forms with their confirmation email,
+sent through SES, and the signed unsubscribe and preferences links, with
 their pages on the website.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
@@ -109,7 +109,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 - The cluster's host name is not in the repo. The maintainer puts it in Parameter Store, and the infrastructure reads it at every deploy: moving the cluster is a new value and a deploy.
 - Atlas database users map to IAM roles with least privilege on the `newsletter` database only. The `web` role can't drop collections, and the read-only public endpoints use a role that only reads `broadcasts`.
 - **Upgrade path:** move the Lambdas into a VPC with PrivateLink (needs Atlas M10+) and a NAT. This is a change in the CDK network stack only, about €50/mo extra. Application code doesn't change.
-- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the sending domain and the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list.
+- **One AWS account, two stages.** `dev` and `prod` share the account, and with it the sending domain and the SES sending limits and reputation. They share the Atlas cluster too, each with its own database and its own database users. The `dev` stage can send only to the SES mailbox simulator and a short list of test addresses, so a mistake there can't reach the list. Its role's permission to send has a condition on `ses:Recipients`, so SES itself refuses anyone else; the code doesn't check. The test addresses are a StringList in Parameter Store (`/newsletter/test-recipients`) that the maintainer sets by hand, read at every deploy: they are people's own addresses, so they aren't in the repo. The condition is case-sensitive: write them in lower case.
 - API auth: API keys, stored as SHA-256 hashes in Mongo with scopes (`read`, `write`, `send`). The same keys work as bearer tokens for MCP. "send" is a separate scope so an agent can draft without being able to send to 40k people.
   - **Each scope stands alone.** Under `/v1`, reading (`GET`) needs `read` and every other method needs `write`; `write` doesn't include `read`, so a key for a checkout can add people without being able to read the list. The rule is applied to the whole of `/v1` in one place, so a new route is never open by mistake.
   - **Transactional email has its own scope,** `transactional`, which `POST /v1/transactional` needs in place of `write`, and which opens nothing else: an app that sends receipts gets a key with that scope only.
@@ -148,6 +148,7 @@ Stats are rolled up into `broadcasts.stats` by the events Lambda (counters with 
 **Subscribe (form)**
 `POST /public/subscribe/{form}` → honeypot + Cloudflare Turnstile check + API Gateway rate limit → a `signups` doc with the form's categories, tags and consent text, and a random token stored as its hash → confirmation email linking to the confirm page on the website, with the token after `#` → the page posts the token to `POST /public/confirm` → in one transaction: the signup is used up, the person is added as `active` or, if they are on the list, made active again with the form's categories and tags added to theirs, and the consent log records the form and the text they saw → later, automations run (e.g. enroll in the welcome sequence).
 
+- **A confirmation email SES refuses** takes its signup with it, so trying again sends at once instead of waiting out the five minutes between emails.
 - **Nothing changes before the confirmation.** A signup isn't a subscriber, so someone can't be signed up by somebody else, and a signup nobody confirms is deleted by MongoDB after 7 days, with its address.
 - **The answer is always `202`,** whether the address is new, on the list or suppressed. A suppressed address gets no email, and neither does a second signup for the same form within 5 minutes; a later one replaces the first and its link.
 - **The consent text belongs to the form,** here: the website reads it from `GET /public/forms/{form}` and shows it below the form, and the signup keeps the text at the time, so a change to the form doesn't change what someone agreed to. Signing up for the newsletter or for a lead magnet brings the newsletter and marketing emails.
@@ -200,6 +201,7 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 - Forms: `GET /forms`, `GET/PUT /forms/{slug}`
 - Automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
 - Transactional email: `POST /transactional`, with the `transactional` scope only
+- Test email: `POST /test-email {to}`, with the `send` scope as well as `write`, sends a fixed test email to one address that isn't suppressed. In the development stage SES takes only the mailbox simulator and the test addresses.
 - `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
 - `GET /stats/sends?from&to&group_by=label|category|kind`: sends, deliveries, bounces, complaints, opens and clicks from `send_stats`
 - `GET /openapi.json`: the OpenAPI document, made from the same zod schemas that check the requests
@@ -228,7 +230,7 @@ newsletter/
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
     repo/                Mongo access, indexes, migrations
     api/                 the Hono app: the routes under /v1 and the sign-in with API keys
-    adapters/            email.ts (the EmailSender), parameters.ts (Parameter Store), turnstile.ts; scheduler.ts and cloudflare.ts to come
+    adapters/            email.ts (the EmailSender, through SES), parameters.ts (Parameter Store), turnstile.ts; scheduler.ts and cloudflare.ts to come
     entrypoints/         web.ts (the Hono app + MCP), keys.ts (API keys), start-broadcast.ts, sender.ts, tick.ts, events.ts
     templates/           email layout
   tests/                 unit (no database), integration (a real MongoDB from mongodb-memory-server; aws-sdk-client-mock for AWS)

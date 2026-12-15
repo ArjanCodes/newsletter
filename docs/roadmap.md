@@ -13,8 +13,9 @@ subscribers and the categories of email, behind API keys, and production
 answers on `newsletter.arjancodes.com`. The forms are built: subscribing
 and confirming, the unsubscribe and preferences links, and their pages on
 the website, which nothing links to yet. Production has no categories or
-forms defined yet. Next is sending single emails, which makes the
-confirmation email real.
+forms defined yet. Single emails go out through SES, the confirmation email
+first, the development stage's only to test addresses. Next is
+transactional email.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -70,10 +71,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 - [x] **The API's domain:** `newsletter.arjancodes.com` in production. (#21, #22)
 - [x] **Forms** with double opt-in, the signed unsubscribe and preferences
       links, and their pages on the website. (#28, #31, #32; website #197)
-- [ ] **Sending single emails** through SES (the confirmation email is the
-      first). The development stage can send only to the mailbox simulator
-      and the test addresses: in its role's permissions if SES can limit
-      recipients there, otherwise in the code that calls SES.
+- [x] **Sending single emails** through SES, and a test email through the
+      API. (#34)
 - [ ] **Transactional email:** the emails someone gets because of
       something they did, not because they subscribed. The platform's own
       (the confirmation email, and the ones that confirm a change of

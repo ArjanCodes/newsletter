@@ -6,6 +6,7 @@ import { Refusal, type RefusalCode } from "../domain/refusal.ts";
 import type { LinkKey } from "../services/links.ts";
 import { apiKeyAuth } from "./auth.ts";
 import { categoryRoutes } from "./categories.ts";
+import { emailRoutes } from "./emails.ts";
 import { formRoutes } from "./forms.ts";
 import { type Api, createApi } from "./openapi.ts";
 import { publicRoutes } from "./public.ts";
@@ -63,6 +64,7 @@ export function createApp(services: Services): Api {
   formRoutes(app);
   subscriberRoutes(app, services);
   suppressionRoutes(app);
+  emailRoutes(app, services);
   publicRoutes(app, services);
 
   app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {

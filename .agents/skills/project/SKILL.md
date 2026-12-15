@@ -213,6 +213,12 @@ On top of "Tracking work in GitHub issues" in `guidelines`:
 - **A bundled function is CommonJS,** in a `.js` file. To run one from
   `cdk.out` by hand, copy it out of the repo as `.cjs` first: inside the
   repo Node reads `.js` as an ES module.
+- **A parameter the stacks read must exist before the deploy.** The values
+  read from Parameter Store at deploy time (`valueForStringParameter`,
+  `valueForTypedListParameter`) are template parameters: without the
+  parameter the stack fails to deploy, and `cdk diff` falls back to a
+  template diff ("Could not create a change set"). The maintainer sets a
+  new one by hand before the PR that reads it is merged.
 - **Biome leaves Markdown alone** (`biome.json`). Its formatter would
   rewrite the tables in the docs and AWS's rules in the `aws-project`
   skill, which have to stay as AWS wrote them.

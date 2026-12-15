@@ -1,15 +1,16 @@
 import { join } from "node:path";
-import { CfnOutput, Duration, Stack, type StackProps } from "aws-cdk-lib";
+import { CfnOutput, Duration, Fn, Stack, type StackProps } from "aws-cdk-lib";
 import { DomainName, HttpApi, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import {
   Certificate,
   CertificateValidation,
 } from "aws-cdk-lib/aws-certificatemanager";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
-import { StringParameter } from "aws-cdk-lib/aws-ssm";
+import { StringListParameter, StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
 
 // The host name of the Atlas cluster. The maintainer sets it once, by hand;
@@ -25,6 +26,12 @@ const LINK_KEY_PARAMETER = "/newsletter/link-key";
 // The end of the address of the website's preview deploys, a String the
 // maintainer sets by hand: the development stage lets their pages call it.
 const PREVIEW_ORIGIN_SUFFIX_PARAMETER = "/newsletter/preview-origin-suffix";
+// The addresses the development stage may email besides the SES mailbox
+// simulator, a StringList the maintainer sets by hand: they are people's own
+// addresses, so they stay out of the repo.
+const TEST_RECIPIENTS_PARAMETER = "/newsletter/test-recipients";
+// Every address of the SES mailbox simulator, which delivers to nobody.
+const MAILBOX_SIMULATOR = "*@simulator.amazonses.com";
 
 interface ApiStackProps extends StackProps {
   /** The stage's database on the cluster. */
@@ -44,6 +51,14 @@ interface ApiStackProps extends StackProps {
    * server, may call /public too. Never in production.
    */
   previewOrigins?: boolean;
+  /** The domain SES sends from, an identity of the account (`EmailStack`). */
+  emailDomain: string;
+  /**
+   * Whether the stage may email only the mailbox simulator and the test
+   * addresses. Its role allows nothing else, so no mistake in the code can
+   * reach the list.
+   */
+  testRecipientsOnly?: boolean;
 }
 
 /** The HTTP API and the one function behind it. */
@@ -83,6 +98,8 @@ export class ApiStack extends Stack {
         SITE_URL: props.site,
         TURNSTILE_SECRET_PARAMETER,
         LINK_KEY_PARAMETER,
+        EMAIL_FROM: `ArjanCodes <arjan@${props.emailDomain}>`,
+        EMAIL_REPLY_TO: `support@${props.emailDomain}`,
         ...(props.previewOrigins && {
           PREVIEW_ORIGIN_SUFFIX: StringParameter.valueForStringParameter(
             this,
@@ -99,6 +116,7 @@ export class ApiStack extends Stack {
     StringParameter.fromSecureStringParameterAttributes(this, "LinkKey", {
       parameterName: LINK_KEY_PARAMETER,
     }).grantRead(web);
+    web.addToRolePolicy(this.sendEmail(props));
 
     // Makes and revokes API keys. Nothing routes to it: it is invoked with
     // AWS credentials. It takes the web function's role, which is the
@@ -133,6 +151,47 @@ export class ApiStack extends Stack {
     // The Atlas database user of this stage is this role.
     if (web.role)
       new CfnOutput(this, "WebRoleArn", { value: web.role.roleArn });
+  }
+
+  /**
+   * Sending email from the domain. In a stage with test recipients only,
+   * every recipient of an email must be one of them: SES checks the To, Cc
+   * and Bcc addresses against the role's policy.
+   */
+  private sendEmail({
+    emailDomain,
+    testRecipientsOnly,
+  }: ApiStackProps): PolicyStatement {
+    return new PolicyStatement({
+      actions: ["ses:SendEmail"],
+      resources: [
+        this.formatArn({
+          service: "ses",
+          resource: "identity",
+          resourceName: emailDomain,
+        }),
+      ],
+      ...(testRecipientsOnly && {
+        conditions: {
+          // The simulator and the parameter's list, as one list.
+          "ForAllValues:StringLike": {
+            "ses:Recipients": Fn.split(
+              ",",
+              Fn.join(",", [
+                MAILBOX_SIMULATOR,
+                Fn.join(
+                  ",",
+                  StringListParameter.valueForTypedListParameter(
+                    this,
+                    TEST_RECIPIENTS_PARAMETER,
+                  ),
+                ),
+              ]),
+            ),
+          },
+        },
+      }),
+    });
   }
 
   /**
