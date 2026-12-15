@@ -12,8 +12,8 @@ This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
 subscribers, the consent log, the suppression list and the categories of
 email behind API keys, the signup forms with their confirmation, whose
-email isn't sent yet, and the signed unsubscribe and preferences links with
-what their pages call.
+email isn't sent yet, and the signed unsubscribe and preferences links, with
+their pages on the website.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
