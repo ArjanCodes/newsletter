@@ -5,7 +5,7 @@ import { createApp } from "../../src/api/app.ts";
 function withDatabase(database: () => Promise<never>) {
   return createApp({
     database,
-    send: async () => {},
+    send: async () => "message-id",
     isHuman: async () => false,
     site: "https://site.example",
     linkKey: async () => "test-link-key",
@@ -41,7 +41,7 @@ async function allowedOrigin(origin: string, previewSuffix?: string) {
     database: async () => {
       throw new Error("not needed");
     },
-    send: async () => {},
+    send: async () => "message-id",
     isHuman: async () => false,
     site: "https://site.example",
     linkKey: async () => "test-link-key",

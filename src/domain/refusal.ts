@@ -6,7 +6,9 @@ export type RefusalCode =
   | "name_taken"
   | "unknown_category"
   | "not_human"
-  | "invalid_link";
+  | "invalid_link"
+  | "key_reused"
+  | "in_progress";
 
 /** A request the rules of the list don't allow. The message is for the caller. */
 export class Refusal extends Error {

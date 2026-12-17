@@ -57,6 +57,7 @@ export function useApi() {
       send: async (email) => {
         if (refused.has(email.to)) throw new Error("Not authorized to send");
         sent.push(email);
+        return `message-${sent.length}`;
       },
       isHuman: async (token) => token === human,
       site,

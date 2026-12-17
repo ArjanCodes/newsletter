@@ -57,6 +57,7 @@ export async function requestSignup(
     await send({
       to: email,
       subject: "Please confirm your subscription",
+      label: "signup",
       text: [
         "Please confirm that you want these emails from ArjanCodes:",
         form.consent_text,

@@ -31,24 +31,29 @@ export async function getPreferences(
   };
 }
 
-/** Sets the categories someone gets, from the preferences page. */
+/**
+ * Sets the categories someone gets, from the preferences page, and says
+ * whether that changed anything.
+ */
 export async function choosePreferences(
   db: Db,
   id: ObjectId,
   wanted: string[],
   meta: ConsentMeta,
-): Promise<Preferences> {
-  const after = await transaction(db, async (session) => {
+): Promise<{ preferences: Preferences; changed: boolean }> {
+  const { before, after } = await transaction(db, async (session) => {
     await refuseUnknownCategories(db, wanted, session);
-    return setCategories(
-      db,
-      session,
-      await load(db, id, session),
-      wanted,
-      meta,
-    );
+    const before = await load(db, id, session);
+    return {
+      before,
+      after: await setCategories(db, session, before, wanted, meta),
+    };
   });
-  return getPreferences(db, after);
+  return {
+    preferences: await getPreferences(db, after),
+    // setCategories gives back the same subscriber when nothing changed.
+    changed: after !== before,
+  };
 }
 
 /** Leaves one category: what an unsubscribe link does. */

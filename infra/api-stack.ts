@@ -10,6 +10,7 @@ import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
+import { ConfigurationSet } from "aws-cdk-lib/aws-ses";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
 
@@ -86,6 +87,12 @@ export class ApiStack extends Stack {
     const logs = (id: string) =>
       new LogGroup(this, id, { retention: RetentionDays.ONE_MONTH });
 
+    // The SES configuration set of transactional email, so its bounces and
+    // complaints are counted apart from the broadcasts'. It never gets open
+    // or click events: SES would rewrite the links, and a sign-in link has
+    // to arrive as written.
+    const transactional = new ConfigurationSet(this, "Transactional");
+
     const web = new NodejsFunction(this, "Web", {
       ...shared,
       environment: {
@@ -95,6 +102,7 @@ export class ApiStack extends Stack {
         LINK_KEY_PARAMETER,
         EMAIL_FROM: `ArjanCodes <arjan@${props.emailDomain}>`,
         EMAIL_REPLY_TO: `support@${props.emailDomain}`,
+        EMAIL_CONFIGURATION_SET: transactional.configurationSetName,
         ...(props.previewOrigins && {
           PREVIEW_ORIGIN_SUFFIX: StringParameter.valueForStringParameter(
             this,
@@ -111,7 +119,9 @@ export class ApiStack extends Stack {
     StringParameter.fromSecureStringParameterAttributes(this, "LinkKey", {
       parameterName: LINK_KEY_PARAMETER,
     }).grantRead(web);
-    web.addToRolePolicy(this.sendEmail(props));
+    web.addToRolePolicy(
+      this.sendEmail(props, transactional.configurationSetName),
+    );
 
     // Makes and revokes API keys. Nothing routes to it: it is invoked with
     // AWS credentials. It takes the web function's role, which is the
@@ -153,18 +163,19 @@ export class ApiStack extends Stack {
    * recipient of an email must be one of its addresses: SES checks the To,
    * Cc and Bcc addresses against the role's policy.
    */
-  private sendEmail({
-    emailDomain,
-    simulatorOnly,
-  }: ApiStackProps): PolicyStatement {
+  private sendEmail(
+    { emailDomain, simulatorOnly }: ApiStackProps,
+    configurationSet: string,
+  ): PolicyStatement {
+    const ses = (resource: string, resourceName: string) =>
+      this.formatArn({ service: "ses", resource, resourceName });
     return new PolicyStatement({
       actions: ["ses:SendEmail"],
+      // SES checks the configuration set an email names as well as the
+      // identity it comes from.
       resources: [
-        this.formatArn({
-          service: "ses",
-          resource: "identity",
-          resourceName: emailDomain,
-        }),
+        ses("identity", emailDomain),
+        ses("configuration-set", configurationSet),
       ],
       ...(simulatorOnly && {
         conditions: {

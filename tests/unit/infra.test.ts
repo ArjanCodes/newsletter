@@ -39,3 +39,24 @@ test("production may email anyone, from the domain only", () => {
   expect(statement.Condition).toBeUndefined();
   expect(JSON.stringify(statement.Resource)).toContain(":identity/example.com");
 });
+
+test("the email goes out with the transactional configuration set, which it may use", () => {
+  const stack = template(false);
+  const [set, ...more] = Object.keys(
+    stack.findResources("AWS::SES::ConfigurationSet"),
+  );
+  const [statement] = sendStatements(stack);
+
+  expect(more).toEqual([]);
+  expect(JSON.stringify(statement.Resource)).toContain(set);
+  const [web] = Object.values(
+    stack.findResources("AWS::Lambda::Function", {
+      Properties: {
+        Environment: { Variables: { EMAIL_CONFIGURATION_SET: {} } },
+      },
+    }),
+  );
+  expect(web?.Properties.Environment.Variables.EMAIL_CONFIGURATION_SET).toEqual(
+    { Ref: set },
+  );
+});

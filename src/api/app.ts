@@ -12,6 +12,7 @@ import { type Api, createApi } from "./openapi.ts";
 import { publicRoutes } from "./public.ts";
 import { subscriberRoutes } from "./subscribers.ts";
 import { suppressionRoutes } from "./suppressions.ts";
+import { transactionalRoutes } from "./transactional.ts";
 
 /** A refusal that isn't listed is a conflict with what is there: a 409. */
 const refusalStatus: Partial<Record<RefusalCode, 400 | 404>> = {
@@ -65,6 +66,7 @@ export function createApp(services: Services): Api {
   subscriberRoutes(app, services);
   suppressionRoutes(app);
   emailRoutes(app, services);
+  transactionalRoutes(app, services);
   publicRoutes(app, services);
 
   app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {

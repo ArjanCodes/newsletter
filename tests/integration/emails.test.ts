@@ -16,6 +16,7 @@ test("a test email goes to the address given", async () => {
     {
       to: "ada@example.com",
       subject: "A test email from the newsletter",
+      label: "test-email",
       text: expect.stringContaining("test-write-send"),
     },
   ]);

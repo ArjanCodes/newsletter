@@ -33,6 +33,7 @@ export function emailRoutes(app: Api, { send }: Pick<Services, "send">): void {
       await send({
         to,
         subject: "A test email from the newsletter",
+        label: "test-email",
         text: `This test email was sent through the API with the key "${c.var.apiKey.name}".`,
       });
       return c.body(null, 204);

@@ -96,7 +96,30 @@ interface ApiKeyDoc {
   last_used_at?: Date;
 }
 
-export type { ConsentLogDoc, SubscriberDoc };
+/**
+ * An email that went out, or is going out. For now only transactional email
+ * from the API, kept so that a retry sends nothing twice. The address itself
+ * isn't kept, only its hash.
+ */
+interface SendDoc {
+  _id: ObjectId;
+  kind: "transactional";
+  /** The name of the API key that sent it. */
+  api_key: string;
+  /** The caller's idempotency key, unique for each API key. */
+  ref_id: string;
+  /** The SHA-256 of the request, to tell a retry from a key used twice. */
+  request_hash: string;
+  /** The SHA-256 of the address. */
+  to_hash: string;
+  label: string;
+  status: "sending" | "sent";
+  created_at: Date;
+  ses_message_id?: string;
+  sent_at?: Date;
+}
+
+export type { ConsentLogDoc, SendDoc, SubscriberDoc };
 
 export function collections(db: Db) {
   return {
@@ -107,11 +130,12 @@ export function collections(db: Db) {
     forms: db.collection<FormDoc>("forms"),
     signups: db.collection<SignupDoc>("signups"),
     apiKeys: db.collection<ApiKeyDoc>("api_keys"),
+    sends: db.collection<SendDoc>("sends"),
   };
 }
 
 export async function ensureIndexes(db: Db): Promise<void> {
-  const { subscribers, consentLog, signups, apiKeys } = collections(db);
+  const { subscribers, consentLog, signups, apiKeys, sends } = collections(db);
   await Promise.all([
     subscribers.createIndexes([
       { key: { email: 1 }, unique: true },
@@ -129,6 +153,14 @@ export async function ensureIndexes(db: Db): Promise<void> {
       { key: { expires_at: 1 }, expireAfterSeconds: 0 },
     ]),
     apiKeys.createIndexes([{ key: { name: 1 }, unique: true }]),
+    // One email for each idempotency key of an API key.
+    sends.createIndexes([
+      {
+        key: { api_key: 1, ref_id: 1 },
+        unique: true,
+        partialFilterExpression: { kind: "transactional" },
+      },
+    ]),
   ]);
 }
 

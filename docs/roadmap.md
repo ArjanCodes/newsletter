@@ -4,7 +4,7 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-15): the scaffold is built, in a development and a
+Where we are (2026-12-17): the scaffold is built, in a development and a
 production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
 left of step 1 waits for its moment or for the maintainer (budgets,
@@ -14,8 +14,9 @@ answers on `newsletter.arjancodes.com`. The forms are built: subscribing
 and confirming, the unsubscribe and preferences links, and their pages on
 the website, which nothing links to yet. Production has no categories or
 forms defined yet. Single emails go out through SES, the confirmation email
-first, the development stage's only to the mailbox simulator. Next is
-transactional email.
+first, the development stage's only to the mailbox simulator, and other
+apps send transactional email through the API. Next is the Kajabi import
+script.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -73,18 +74,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       links, and their pages on the website. (#28, #31, #32; website #197)
 - [x] **Sending single emails** through SES, and a test email through the
       API. (#34)
-- [ ] **Transactional email:** the emails someone gets because of
-      something they did, not because they subscribed. The platform's own
-      (the confirmation email, and the ones that confirm a change of
-      preferences or an erasure) and those of other apps, through
-      `POST /v1/transactional` with a scope of its own: receipts, access
-      to a course, a sign-in link. They belong to no category, carry no
-      unsubscribe link, go out with their own SES configuration set, and
-      skip the addresses on the suppression list. They have no open or
-      click tracking. The calling app sends the subject, the
-      body, a label (`b2b-portal`) and a key that makes a retry send
-      nothing twice. Templates stored here, in Markdown, wait for step
-      3's rendering.
+- [x] **Transactional email** through `POST /v1/transactional`, and the
+      platform's own confirmations of a change of preferences or an
+      erasure. (#38, #39)
 - [ ] **Kajabi import script,** with a dry run and a report of the rows it
       skipped. Everyone imported gets the newsletter and marketing
       emails, and existing customers get product emails too.
@@ -93,6 +85,9 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 - [ ] **Rendering:** Markdown to the email (with a plain-text part) and to
       the web page, from one source.
+- [ ] **Transactional templates,** stored here in Markdown with variables,
+      so another app sends a template's name and its values in place of
+      the subject and body.
 - [ ] **Assets:** uploading an image, resized and named by its content,
       served from `cdn.arjancodes.com`.
 - [ ] **Preview, test send, schedule and cancel.**
