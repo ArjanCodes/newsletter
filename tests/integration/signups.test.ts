@@ -84,6 +84,7 @@ test("a confirmed signup adds the subscriber, with the text they saw", async () 
   expect(signedUp.status).toBe(202);
   expect(api.sent).toHaveLength(1);
   expect(api.sent[0]?.to).toBe("ada@example.com");
+  expect(api.sent[0]?.label).toBe("signup");
   expect(api.sent[0]?.text).toContain(form.consent_text);
   // Nothing changes before the person confirms.
   expect(await subscriber("ada@example.com")).toBeNull();

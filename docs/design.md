@@ -12,8 +12,8 @@ This is the design as planned on 2026-12-05. Built so far: the
 infrastructure app with its two stages, CI and the deploy, and an API with
 subscribers, the consent log, the suppression list and the categories of
 email behind API keys, the signup forms with their confirmation email,
-sent through SES, and the signed unsubscribe and preferences links, with
-their pages on the website.
+sent through SES, the signed unsubscribe and preferences links, with
+their pages on the website, and transactional email through the API.
 Change this file in the PR that changes how something works. The order of the
 work is in [roadmap.md](roadmap.md), and the choices behind it in
 [decisions.md](decisions.md).
@@ -129,7 +129,7 @@ work is in [roadmap.md](roadmap.md), and the choices behind it in
 | `sequences` | `category`, `label`, `name`, `steps[]{delay, subject, body_md}`, `exit_on_tags[]`, `send_window` | |
 | `enrollments` | `subscriber_id`, `sequence_id`, `step`, `next_step_at`, `status` | unique `{subscriber_id, sequence_id}`; `{status, next_step_at}` |
 | `automations` | `trigger{type: tag_added / form_submitted / event, value}`, `actions[]` | |
-| `sends` | `kind` (broadcast/sequence/transactional), `ref_id` (for a transactional email, the caller's idempotency key), `step`, `subscriber_id` (empty when the recipient isn't a subscriber), `to_hash` (the SHA-256 of the address, for transactional email), `category`, `label`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
+| `sends` | `kind` (broadcast/sequence/transactional), `ref_id` (for a transactional email, the caller's idempotency key), `api_key` (the name of the key that sent a transactional email), `request_hash` (the SHA-256 of a transactional request, to tell a retry from a reused key), `step`, `subscriber_id` (empty when the recipient isn't a subscriber), `to_hash` (the SHA-256 of the address, for transactional email), `category`, `label`, `status` (queued / sending / sent / failed / skipped), `ses_message_id`, `sent_at` | unique `{api_key, ref_id}` for transactional email; unique `{ref_id, step, subscriber_id}`; `ses_message_id` |
 | `send_stats` | `_id{day, kind, category, label}`, `sent`, `delivered`, `bounced`, `complained`, `opened`, `clicked` | |
 | `events` | `ses_message_id`, `send_id`, `type`, `link_url`, `at`, `bot_suspected` | `{send_id}`; TTL on `at` (e.g. 13 months) |
 | `assets` | `sha256`, `url`, `width`, `height`, `alt` | unique `sha256` |
@@ -166,7 +166,12 @@ Every email has two signed links. The unsubscribe link (to the unsubscribe page 
 - **The links of an email** come from `linksFor` in the code that sends it, and from `POST /v1/subscribers/{id}/links` (the `write` scope), so the website's pages can be built and tried before sending exists.
 
 **Transactional email**
-The emails someone gets because of something they did: the platform's own (the confirmation email, and the ones that confirm a change of preferences or an erasure) and those of other apps (receipts, course access, sign-in links). Another app calls `POST /v1/transactional {to, subject, html, text, reply_to?, label?, idempotency_key}` with a `transactional` key → the address is checked against the suppression list (`suppressed` if it's on it) → a `sends` doc with `kind: transactional`, unique on the key, so a retry sends nothing twice → SES, sent at once rather than through the queue. A transactional email belongs to no category: it carries no unsubscribe link and no `List-Unsubscribe` header, and goes out with its own SES configuration set, so its bounces and complaints are counted apart from the broadcasts'. It has no open or click tracking, so its links arrive as written, which a sign-in link needs. It still counts in the send statistics, by its label: sent, delivered, bounced and complained. The address itself isn't kept, only its hash. Templates stored here, in Markdown with variables, come after the renderer.
+The emails someone gets because of something they did: the platform's own (the confirmation email, and the ones that confirm a change of preferences or an erasure) and those of other apps (receipts, course access, sign-in links). Another app calls `POST /v1/transactional {to, subject, text, html?, reply_to?, label, idempotency_key}` with a `transactional` key → the address is checked against the suppression list (`suppressed` if it's on it) → a `sends` doc with `kind: transactional` and status `sending`, unique on the API key and the idempotency key → SES, sent at once rather than through the queue → the doc is marked `sent` with SES's message ID, and the answer is `{id, sent_at}`. A transactional email belongs to no category: it carries no unsubscribe link and no `List-Unsubscribe` header, and goes out with its own SES configuration set, so its bounces and complaints are counted apart from the broadcasts'. It has no open or click tracking, so its links arrive as written, which a sign-in link needs. It still counts in the send statistics, by its label: sent, delivered, bounced and complained. The address itself isn't kept, only its hash. Templates stored here, in Markdown with variables, come after the renderer.
+
+- **A retry sends nothing twice.** A second call with the same idempotency key answers as the first did, without sending. With a different email (the request's hash differs) it is refused as `key_reused`, and while the first is still sending as `in_progress`. Each API key has idempotency keys of its own, so two apps can't collide.
+- **An email SES refuses leaves no trace,** so a retry sends it. A function that stops between SES and the database leaves its doc in `sending`: whether the email went out is unknown, and the caller decides whether to send again with a new key.
+- **Every email is tagged** in SES with its kind (`transactional`) and its label, for the send statistics. The platform's own have the labels `signup`, `preferences`, `erasure` and `test-email`.
+- **The platform's confirmations:** a change on the preferences page that changes something, and an erasure through "Delete my data", each send an email that says what happened. The change stands if its email fails: the failure is logged, without the address. An erasure is confirmed only to an address that was active or unsubscribed and not suppressed, asked before the erasure suppresses it; the address is used once more, for that email, and kept nowhere. An unsubscribe link sends no email: its page says it is done.
 
 **Broadcast**
 1. Draft through API/MCP, render a preview, send a test to yourself.

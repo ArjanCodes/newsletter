@@ -11,6 +11,7 @@ export const handler = handle(
     send: sesSender({
       from: requiredEnv("EMAIL_FROM"),
       replyTo: requiredEnv("EMAIL_REPLY_TO"),
+      configurationSet: requiredEnv("EMAIL_CONFIGURATION_SET"),
     }),
     isHuman: turnstile(
       secureParameter(requiredEnv("TURNSTILE_SECRET_PARAMETER")),

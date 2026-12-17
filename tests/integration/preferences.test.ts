@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { collections } from "../../src/repo/db.ts";
 import { defineCategory } from "../../src/services/categories.ts";
 import { site, useApi } from "./api.ts";
@@ -278,4 +278,78 @@ test("the website may send the link's token in a header", async () => {
   expect(preflight.headers.get("access-control-allow-headers")).toContain(
     "Link-Token",
   );
+});
+
+test("a change on the preferences page is confirmed by email, listing what they get", async () => {
+  const { preferences: token } = await ada();
+
+  await preferences(token, "PUT", { categories: ["newsletter"] });
+  await preferences(token, "PUT", { categories: [] });
+
+  expect(api.sent).toEqual([
+    {
+      to: "ada@example.com",
+      subject: "Your email preferences have changed",
+      label: "preferences",
+      text: expect.stringContaining("- Newsletter"),
+    },
+    expect.objectContaining({
+      text: expect.stringContaining("You now get no emails"),
+    }),
+  ]);
+  expect(api.sent[0]?.text).not.toContain("Marketing");
+});
+
+test("choosing what someone gets already sends no email", async () => {
+  const { preferences: token } = await ada();
+
+  const response = await preferences(token, "PUT", {
+    categories: ["marketing", "newsletter"],
+  });
+
+  expect(response.status).toBe(200);
+  expect(api.sent).toEqual([]);
+});
+
+test("a change stands when its email can't go out", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { preferences: token } = await ada();
+  api.refused.add("ada@example.com");
+
+  const response = await preferences(token, "PUT", { categories: [] });
+
+  expect(response.status).toBe(200);
+  expect((await stored())?.status).toBe("unsubscribed");
+  expect(console.error).toHaveBeenCalledWith(
+    "The preferences email didn't go out",
+    expect.any(Error),
+  );
+});
+
+test("an erasure is confirmed by email", async () => {
+  const { preferences: token } = await ada();
+
+  await api.call()("POST", "/public/erase", { token });
+
+  expect(api.sent).toEqual([
+    {
+      to: "ada@example.com",
+      subject: "Your data has been deleted",
+      label: "erasure",
+      text: expect.stringContaining("deleted your address"),
+    },
+  ]);
+});
+
+test("someone who bounced is erased without an email", async () => {
+  const { preferences: token } = await ada();
+  await collections(api.db()).subscribers.updateOne(
+    {},
+    { $set: { status: "bounced" } },
+  );
+
+  const erased = await api.call()("POST", "/public/erase", { token });
+
+  expect(erased.status).toBe(204);
+  expect(api.sent).toEqual([]);
 });

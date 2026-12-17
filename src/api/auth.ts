@@ -5,6 +5,14 @@ import { authenticate } from "../services/api-keys.ts";
 import type { Env } from "./openapi.ts";
 
 /**
+ * The routes whose own scope stands in for the one their method needs, so a
+ * key with that scope opens nothing else.
+ */
+const ownScope: Record<string, Scope> = {
+  "POST /v1/transactional": "transactional",
+};
+
+/**
  * The sign-in for everything under /v1: a bearer API key. Reading needs the
  * `read` scope and every other method `write`, so a route added later is
  * never open by mistake.
@@ -22,9 +30,9 @@ export function apiKeyAuth(database: () => Promise<Db>): MiddlewareHandler {
         401,
       );
     }
-    const scope: Scope = ["GET", "HEAD"].includes(c.req.method)
-      ? "read"
-      : "write";
+    const scope: Scope =
+      ownScope[`${c.req.method} ${c.req.path}`] ??
+      (["GET", "HEAD"].includes(c.req.method) ? "read" : "write");
     if (!apiKey.scopes.includes(scope)) return lacks(c, scope);
     c.set("db", db);
     c.set("apiKey", apiKey);

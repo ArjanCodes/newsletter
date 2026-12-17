@@ -19,6 +19,11 @@ import { Refusal } from "../domain/refusal.ts";
 import { getForm } from "../services/forms.ts";
 import { readToken } from "../services/links.ts";
 import {
+  canConfirmErasure,
+  confirmErasure,
+  confirmPreferences,
+} from "../services/notices.ts";
+import {
   choosePreferences,
   getPreferences,
   leaveCategory,
@@ -195,7 +200,7 @@ export function publicRoutes(
       path: "/public/preferences",
       summary: "Choose the categories to get",
       description:
-        "The categories left out are left. None at all unsubscribes from everything; choosing some while unsubscribed subscribes again.",
+        "The categories left out are left. None at all unsubscribes from everything; choosing some while unsubscribed subscribes again. A change is confirmed by email.",
       ...noKey,
       request: {
         headers: tokenHeaderSchema,
@@ -213,10 +218,14 @@ export function publicRoutes(
       );
       const { categories } = c.req.valid("json");
       const meta = { link: "preferences" };
-      return c.json(
-        await choosePreferences(db, subscriber._id, categories, meta),
-        200,
+      const { preferences, changed } = await choosePreferences(
+        db,
+        subscriber._id,
+        categories,
+        meta,
       );
+      if (changed) await confirmPreferences(db, send, preferences);
+      return c.json(preferences, 200);
     },
   );
 
@@ -226,7 +235,7 @@ export function publicRoutes(
       path: "/public/erase",
       summary: "Delete my data, from the preferences link",
       description:
-        "Erases the subscriber. The address stays on the suppression list, as a hash, so it isn't added again.",
+        "Erases the subscriber, and confirms it by email. The address stays on the suppression list, as a hash, so it isn't added again.",
       ...noKey,
       request: { body: body(tokenBodySchema) },
       responses: { 204: { description: "Erased" }, 400: invalidLink },
@@ -236,7 +245,9 @@ export function publicRoutes(
         c.req.valid("json").token,
       );
       const id = subscriber._id.toHexString();
+      const confirm = await canConfirmErasure(db, subscriber);
       await removeSubscriber(db, id, { link: "preferences" });
+      if (confirm) await confirmErasure(send, subscriber.email);
       return c.body(null, 204);
     },
   );
