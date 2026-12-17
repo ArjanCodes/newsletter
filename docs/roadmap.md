@@ -76,7 +76,7 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
       API. (#34)
 - [x] **Transactional email** through `POST /v1/transactional`, and the
       platform's own confirmations of a change of preferences or an
-      erasure. (#38, #PR)
+      erasure. (#38, #39)
 - [ ] **Kajabi import script,** with a dry run and a report of the rows it
       skipped. Everyone imported gets the newsletter and marketing
       emails, and existing customers get product emails too.
