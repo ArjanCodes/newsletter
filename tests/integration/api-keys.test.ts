@@ -114,6 +114,7 @@ test("the OpenAPI document lists the routes", async () => {
     "/v1/subscribers/{id}/links",
     "/v1/suppressions/{email}",
     "/v1/test-email",
+    "/v1/render",
     "/v1/transactional",
     "/public/forms/{form}",
     "/public/subscribe/{form}",

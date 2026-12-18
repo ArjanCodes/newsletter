@@ -8,7 +8,7 @@ import { emailSchema } from "./subscriber.ts";
 const labelSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 
 /** A subject is one line: a line break could add a header. */
-const subjectSchema = z
+export const subjectSchema = z
   .string()
   .trim()
   .min(1)
@@ -16,7 +16,7 @@ const subjectSchema = z
   .regex(/^[^\r\n]*$/, "One line, without line breaks");
 
 /** Well below SES's limit, and far above a receipt or a sign-in link. */
-const bodySchema = z.string().min(1).max(200_000);
+export const bodySchema = z.string().min(1).max(200_000);
 
 export const transactionalRequestSchema = z
   .strictObject({

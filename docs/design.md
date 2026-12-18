@@ -190,9 +190,12 @@ The minute tick finds `enrollments` with `next_step_at <= now`, claims each one,
 Bounce (permanent) or complaint → subscriber `bounced`/`complained` + suppression. Click → `events` + stats, flagged `bot_suspected` if it comes within ~10 s of delivery or hits every link at once. Delivery/open → stats. An open is counted only, never kept per person: it writes no `events` doc and doesn't change the subscriber, so `last_engaged_at` comes from clicks. Every event also counts in `send_stats`.
 
 **Rendering**
-Single source: Markdown + a small set of shortcodes (button, image, divider). Two renderers:
-- Email: react-email layout (tables, inline styles), plain-text part from the same render, physical address footer, unsubscribe link.
-- Web: clean semantic HTML returned by `/public/issues/{slug}` for Astro, with no tracking and no personalization tags.
+Single source: Markdown (GitHub's flavour, with a line break kept as one) and one shortcode, a button on a line of its own: `::button[Label](https://…)`. Images (`![alt](url)`) and dividers (`---`) are Markdown's own. `src/domain/render.ts` parses it with `marked` and renders it three ways:
+- Email: a single column of tables, 600 pixels at most, with every style inline, as email clients drop a stylesheet. The button is a table cell, which every client shows as a button.
+- Plain text, the email's second part, from the same source: each link's address beside its text, a button as its label and address, an image as its alt text.
+- Web: clean semantic HTML returned by `/public/issues/{slug}` for Astro, with no styles, tracking or personalization tags. The button is a link with the class `button`, for the site to style.
+
+Raw HTML in the source is shown as text, and a link, image or button whose address isn't http(s) or mailto keeps only its text, so a source can't add a script or a tracking pixel. The layout is written by hand rather than with react-email: it is one column, and react-email would bring React and JSX, which Node's type stripping doesn't run. The footer with the physical address and the unsubscribe link comes with sending to the list, which knows the subscriber; personalization too.
 
 ## API and MCP surface
 
@@ -206,7 +209,8 @@ Single source: Markdown + a small set of shortcodes (button, image, divider). Tw
 - Forms: `GET /forms`, `GET/PUT /forms/{slug}`
 - Automations, assets (`POST /assets` multipart → resized, hashed, public URL), `POST /events`
 - Transactional email: `POST /transactional`, with the `transactional` scope only
-- Test email: `POST /test-email {to}`, with the `send` scope as well as `write`, sends a fixed test email to one address that isn't suppressed: any address in production, the mailbox simulator only in the development stage.
+- Test email: `POST /test-email {to, subject?, markdown?}`, with the `send` scope as well as `write`, sends a test email to one address that isn't suppressed: any address in production, the mailbox simulator only in the development stage. Without `markdown` its text is fixed; with it, the body is rendered as a broadcast's is.
+- Render: `POST /render {markdown}`, with the `write` scope, answers with what a source becomes: the email's HTML and plain text, and the web page's HTML.
 - `GET /stats/overview` (list growth, unsubscribes, bounce and complaint rates)
 - `GET /stats/sends?from&to&group_by=label|category|kind`: sends, deliveries, bounces, complaints, opens and clicks from `send_stats`
 - `GET /openapi.json`: the OpenAPI document, made from the same zod schemas that check the requests
@@ -231,13 +235,12 @@ An answer that isn't a success is JSON with `error` (a code, for example `suppre
 newsletter/
   infra/                 CDK app (TypeScript): access (deploy and read-only roles), email (the sending domain) and api stacks; workers, cdn and monitoring as they are built
   src/
-    domain/              models (zod), audience resolution, rendering
+    domain/              models (zod), audience resolution, rendering (Markdown to the email and the page)
     services/            subscribers, broadcasts, sequences, sending, tracking (pure logic + repo calls)
     repo/                Mongo access, indexes, migrations
     api/                 the Hono app: the routes under /v1 and the sign-in with API keys
     adapters/            email.ts (the EmailSender, through SES), parameters.ts (Parameter Store), turnstile.ts; scheduler.ts and cloudflare.ts to come
     entrypoints/         web.ts (the Hono app + MCP), keys.ts (API keys), start-broadcast.ts, sender.ts, tick.ts, events.ts
-    templates/           email layout
   tests/                 unit (no database), integration (a real MongoDB from mongodb-memory-server; aws-sdk-client-mock for AWS)
   scripts/               kajabi-import.ts
   .github/workflows/     ci.yml (the checks and a synth on every PR), deploy.yml (OIDC; deploys main to dev, then to prod)
