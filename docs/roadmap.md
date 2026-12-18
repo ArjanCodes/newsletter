@@ -4,7 +4,7 @@ The order of the work. Why it is in this order, and when that changed, is
 in [decisions.md](decisions.md). Concrete work is tracked in GitHub issues;
 an item that has one shows its number.
 
-Where we are (2026-12-17): the scaffold is built, in a development and a
+Where we are (2026-12-18): the scaffold is built, in a development and a
 production stage, with CI and a deploy of `main`. SES can send: the
 sending domain is verified and the account has production access. What is
 left of step 1 waits for its moment or for the maintainer (budgets,
@@ -15,8 +15,8 @@ and confirming, the unsubscribe and preferences links, and their pages on
 the website, which nothing links to yet. Production has no categories or
 forms defined yet. Single emails go out through SES, the confirmation email
 first, the development stage's only to the mailbox simulator, and other
-apps send transactional email through the API. Next is the Kajabi import
-script.
+apps send transactional email through the API. Markdown renders to the
+email and the web page. Next is the Kajabi import script.
 
 Finished items are kept to one line, with the PRs where the details are.
 How things work is in the design note: [design.md](design.md).
@@ -83,8 +83,8 @@ ArjanCodes has for this. Partly by hand, by the maintainer, as marked.
 
 ## 3. Broadcasts
 
-- [ ] **Rendering:** Markdown to the email (with a plain-text part) and to
-      the web page, from one source.
+- [x] **Rendering:** Markdown to the email, its plain text and the web
+      page, from one source. (#40, #41)
 - [ ] **Transactional templates,** stored here in Markdown with variables,
       so another app sends a template's name and its values in place of
       the subject and body.
