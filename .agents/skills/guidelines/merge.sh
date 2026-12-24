@@ -8,8 +8,10 @@
 # on the PR's commit. A push trigger counts unless it names only tags, or
 # only other branches by their exact name. It does not read path filters:
 # a PR that a filter skips gets no check, and the maintainer merges it.
-# Exits 1 when a check fails or is missing, or the checks, the settings or
-# a workflow can't be read, and 2 when involvement.merge is maintainer:
+# A check passes when gh puts it in the pass or skipping bucket (skipped
+# or neutral). Exits 1 when a check ends any other way (failed, cancelled,
+# timed out, stale) or is missing, or the checks, the settings or a
+# workflow can't be read, and 2 when involvement.merge is maintainer:
 # then the maintainer merges.
 # shellcheck source=.agents/skills/guidelines/setup.sh
 . "$(dirname "$0")/../guidelines/setup.sh"
@@ -62,5 +64,19 @@ if [ "$checks" = yes ] && ! gh pr checks "$pr" --watch --fail-fast >/dev/null; t
   gh pr checks "$pr" >&2
   echo "A check failed on PR #$pr, or the checks could not be read: fix it, then run this again." >&2
   exit 1
+fi
+# The watch exits 0 when a check was cancelled, so read how each one ended.
+if [ "$checks" = yes ]; then
+  unfinished=$(gh pr checks "$pr" --json name,state,bucket,link \
+    --jq '.[] | select(.bucket != "pass" and .bucket != "skipping") | "\(.name): \(.state) \(.link)"') || {
+    echo "The checks on PR #$pr could not be read: run this again." >&2
+    exit 1
+  }
+  if [ -n "$unfinished" ]; then
+    gh pr checks "$pr" >&2
+    printf 'Not merged: these checks on PR #%s did not pass:\n%s\n' "$pr" "$unfinished" >&2
+    echo "A cancelled one never ran: rerun it with gh run rerun <id> --failed, the id after /runs/ in its link, then run this again." >&2
+    exit 1
+  fi
 fi
 gh pr merge "$pr" "--$method" --delete-branch
