@@ -67,8 +67,9 @@ problems=$(
               else empty end))),
       (($all.involvement | objects) as $involvement
         | ($involvement.plan | one_of("involvement.plan"; ["never", "larger", "always"])),
-          ($involvement.review | one_of("involvement.review";
-            ["on-pr", "before-pr", "all-but-low-risk"])),
+          ($involvement.review | if . == "all-but-low-risk" then
+            "involvement.review is all-but-low-risk, which is gone: you review every PR of your own sessions. Use on-pr"
+            else one_of("involvement.review"; ["on-pr", "before-pr"]) end),
           ($involvement.merge | one_of("involvement.merge"; ["agent", "maintainer"]))),
       (($all.unattended | objects) as $unattended
         | ($unattended."merge-without-review"

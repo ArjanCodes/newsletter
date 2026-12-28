@@ -172,11 +172,6 @@ looks at the work and who merges it.
 - **`review: before-pr`**: when the work is done, say so and stop. The
   maintainer reviews and tries it in the worktree. Open a PR only when
   they ask. That request is the approval: merge once every check passes.
-- **`review: all-but-low-risk`**: open the PR when the work is done. When
-  all of it may merge without review by "Merge without review" in the
-  `unattended-work` skill, add the line `Merged without review
-  (<category>)` to the description and merge. Everything else waits, as
-  with `on-pr`. Without the `unattended-work` skill, everything waits.
 - **`merge: maintainer`**: never merge, in unattended work too. Where a
   rule says to merge, say the PR is ready.
 - **To merge:** `sh .agents/skills/guidelines/merge.sh <number>`. It
